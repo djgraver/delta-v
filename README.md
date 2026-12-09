@@ -2,7 +2,7 @@
 
 A retro pixel space flight RPG that runs in the browser. Climb out of a planet's atmosphere on three kinds of engines, fly real (two-body) orbits to rendezvous with stations and jump gates, trade cargo, carry passengers, hunt raiders, and follow a branching story about failing jump gates and a missing mentor.
 
-**Play:** open `index.html` in a desktop browser (or the GitHub Pages site for this repo). Keyboard required. No build step, no dependencies.
+**Play:** open `index.html` in a desktop browser (or the GitHub Pages site for this repo). Best with a keyboard; phones get basic touch controls. No build step, no dependencies.
 
 ## What's in it
 
@@ -38,3 +38,4 @@ A retro pixel space flight RPG that runs in the browser. Climb out of a planet's
 ## Versions
 
 - **v1**: first complete version.
+- **v2**: pixel-art clouds, basic touch controls and a compact HUD on phones, Escape/Tab close overlays inside stations.

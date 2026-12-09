@@ -107,3 +107,16 @@ table.t td.n{text-align:right}
 .crawl{max-width:720px;font-size:24px;line-height:1.3;text-align:left;text-shadow:2px 2px 0 #000}
 #fade{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:40;transition:opacity .4s}
 .toast{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);font:14px/1.6 var(--px);color:var(--warn);text-shadow:3px 3px 0 #000;text-align:center;z-index:12;pointer-events:none}
+
+/* touch controls */
+#touch{position:absolute;inset:0;pointer-events:none}
+#touch .tb{position:absolute;pointer-events:auto;width:64px;height:64px;font-size:11px;opacity:.75;touch-action:none;border-radius:0}
+#touch .l1{left:12px;bottom:90px}#touch .l2{left:86px;bottom:90px}
+#touch .r1{right:12px;bottom:90px;width:80px;height:80px;background:#3c2a5c}#touch .r4{right:100px;bottom:90px}#touch .r2{right:12px;bottom:180px;width:80px}#touch .r3{right:100px;bottom:164px}
+#touch [class*=' t']{width:48px;height:40px;font-size:9px;top:auto;bottom:12px}
+#touch .t1{left:12px}#touch .t2{left:64px}#touch .t3{left:116px}#touch .t4{left:168px}#touch .t5{left:220px}#touch .t6{left:272px}#touch .t7{left:324px}#touch .t8{left:376px}
+body.touch #msgs{bottom:64px;font-size:15px;width:40vw}body.touch #obj{display:none}
+body.touch .hudbox{font-size:14px;min-width:130px;padding:4px 6px}body.touch .hudbox .bar{height:5px;margin:1px 0 3px}body.touch .eng span{font-size:6px;padding:3px}
+#touch .tb{font:22px/1 var(--tx)}
+body.touch #hint{top:auto;bottom:64px;font-size:15px}
+@media(max-height:500px){#touch .l1,#touch .l2,#touch .r1,#touch .r4{bottom:60px}#touch .r2{bottom:150px}#touch .r3{bottom:134px}}

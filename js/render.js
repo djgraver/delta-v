@@ -361,7 +361,10 @@ function drawClouds(s, a0, a1) {
       const [x, y] = w2s((s.R + hh) * Math.cos(aa), (s.R + hh) * Math.sin(aa));
       const rad = Math.max(1, (w / 5 + r() * 200) / CAM.scale);
       if (x < -rad || x > W + rad || y < -rad || y > H + rad) continue;
-      ctx.beginPath(); ctx.ellipse(x, y, rad, rad * 0.45, -CAM.psi + aa - PI / 2 + PI / 2, 0, TAU); ctx.fill();
+      const rx = Math.round(x), ry = Math.round(y), rw = Math.round(rad), rh = Math.max(1, Math.round(rad * 0.35));
+      ctx.fillRect(rx - rw, ry - rh, rw * 2, rh * 2);
+      ctx.fillRect(rx - Math.round(rw * 0.6), ry - rh * 2, Math.round(rw * 1.2), rh);
+      ctx.fillRect(rx - Math.round(rw * 0.25), ry - rh * 3, Math.round(rw * 0.6), rh);
     }
   }
 }

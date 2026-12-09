@@ -109,6 +109,23 @@ function tick(dt) {
   if (R.hudT <= 0 && G) { updateHUD(); R.hudT = 0.1; }
   if (G) hintTick(dt);
 }
+// ---------- touch controls ----------
+function setupTouch() {
+  if (!('ontouchstart' in window) && !(navigator.maxTouchPoints > 0)) return;
+  const pad = document.createElement('div'); pad.id = 'touch';
+  const btn = [['KeyA', '\u21BA', 'l1'], ['KeyD', '\u21BB', 'l2'], ['KeyW', 'THR', 'r1'], ['KeyS', 'REV', 'r4'], ['Space', 'FIRE', 'r2'], ['KeyL', 'L', 'r3'],
+    ['KeyM', 'MAP', 't1'], ['KeyT', 'TGT', 't2'], ['KeyZ', 'PRO', 't3'], ['KeyX', 'RET', 't4'], ['KeyC', 'KILL', 't5'], ['Comma', '\u00AB', 't6'], ['Period', '\u00BB', 't7'], ['Escape', '\u2630', 't8']];
+  for (const [k, label, pos] of btn) {
+    const b = document.createElement('button'); b.textContent = label; b.className = 'tb ' + pos;
+    b.addEventListener('pointerdown', e => { e.preventDefault(); AU.init(); if (R.mode === 'flight' || (k === 'Escape' && R.mode === 'station')) { R.keys[k] = true; if (k === 'Escape' && R.mode === 'station') showPause(); else flightKey(k, e); } });
+    const up = e => { e.preventDefault(); R.keys[k] = false; };
+    b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('pointerleave', up);
+    pad.appendChild(b);
+  }
+  $('hud').appendChild(pad);
+  document.body.classList.add('touch');
+}
+setupTouch();
 // ---------- boot ----------
 loadSettings();
 showTitle();

@@ -646,7 +646,7 @@ function showTitle() {
     <button class="${hasAuto ? '' : 'pri'}" onclick="AU.init();showCreate()">New game</button>
     <button onclick="AU.init();showSaves()">Load game</button>
     <button onclick="showHelpTitle()">Controls</button></div>
-    <div class="foot">${VERSION} • keyboard required • sound on recommended</div>`;
+    <div class="foot">${VERSION} • best with a keyboard (basic touch controls on phones) • sound on</div>`;
   $('title').classList.remove('hidden');
 }
 function showHelpTitle() { showHelp(); R.screenBack = 'title'; }

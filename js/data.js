@@ -1,6 +1,6 @@
 'use strict';
 // ---------- static game data ----------
-const VERSION = 'v1';
+const VERSION = 'v2';
 
 const FACTIONS = {
   concord: { name: 'Concord Authority', short: 'Concord', col: '#6fb7ff' },
