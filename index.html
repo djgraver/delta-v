@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Delta-V</title>
+<meta name="description" content="Delta-V: a retro pixel space flight RPG. Climb out of a planet's atmosphere on staged engines, fly real orbits to stations and jump gates, trade, carry passengers, fight and follow a branching story.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="wrap">
+  <canvas id="cv"></canvas>
+
+  <div id="hud" class="hidden">
+    <div id="hudL" class="panel hudbox"></div>
+    <div id="hudR" class="panel hudbox"></div>
+    <div id="hudT" class="panel hudbox hidden"></div>
+    <div id="hudTop"></div>
+    <div id="prompt" class="hidden"></div>
+    <div id="msgs"></div>
+    <div id="obj" class="panel"></div>
+    <div id="hint" class="panel hidden"></div>
+  </div>
+
+  <div id="dlg" class="hidden">
+    <div class="dlgPort left"><canvas id="portL" width="32" height="32"></canvas><div id="nameL" class="pname"></div></div>
+    <div class="dlgPort right"><canvas id="portR" width="32" height="32"></canvas><div id="nameR" class="pname"></div></div>
+    <div id="dlgBox" class="panel">
+      <div id="dlgText"></div>
+      <div id="dlgChoices"></div>
+    </div>
+  </div>
+
+  <div id="screen" class="hidden"></div>
+  <div id="title" class="hidden"></div>
+  <div id="fade"></div>
+</div>
+<script src="js/util.js"></script>
+<script src="js/physics.js"></script>
+<script src="js/data.js"></script>
+<script src="js/story.js"></script>
+<script src="js/art.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/game.js"></script>
+<script src="js/render.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
