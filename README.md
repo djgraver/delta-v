@@ -39,3 +39,4 @@ A retro pixel space flight RPG that runs in the browser. Climb out of a planet's
 
 - **v1**: first complete version.
 - **v2**: pixel-art clouds, basic touch controls and a compact HUD on phones, Escape/Tab close overlays inside stations.
+- **v3**: isometric flight and space view (camera raised about 20 degrees, lower than classic isometric): terrain diorama with 3D city blocks and clouds, layered ships and stations, and a pixel-shaded planet globe from orbit.

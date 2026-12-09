@@ -25,32 +25,77 @@ function txt(s, x, y, col, align, shadow) {
   ctx.fillStyle = col || '#fff'; ctx.fillText(s, x, y);
 }
 
-// camera transform helpers
+// ---------- isometric camera ----------
+// The flight plane (orbital plane) is a vertical "wall" seen from a camera turned 45 degrees and
+// raised 20 degrees (lower than classic isometric). u = along the horizon, v = up (radial), z = depth (toward viewer +).
+const ISO_Y = -PI / 4, ISO_E = 20 * PI / 180;
+const cY = Math.cos(ISO_Y), sY = Math.sin(ISO_Y), cE = Math.cos(ISO_E), sE = Math.sin(ISO_E);
+const MU = [cY, sY * sE], MV = [0, -cE], MZ = [-sY, cY * sE];
+const SPR_K = 1.5; // on-screen sprite magnification
 let CAM = { x: 0, y: 0, psi: 0, scale: 3, cx: 320, cy: 180 };
-function w2s(x, y) {
-  const dx = x - CAM.x, dy = y - CAM.y, c = Math.cos(CAM.psi), s = Math.sin(CAM.psi);
-  const rx = dx * c + dy * s, ry = -dx * s + dy * c;
-  return [CAM.cx + rx / CAM.scale, CAM.cy - ry / CAM.scale];
+function rot(x, y) { const dx = x - CAM.x, dy = y - CAM.y, c = Math.cos(CAM.psi), s = Math.sin(CAM.psi); return [dx * c + dy * s, -dx * s + dy * c]; }
+function uvz2s(u, v, z) { return [CAM.cx + (u * MU[0] + v * MV[0] + z * MZ[0]) / CAM.scale, CAM.cy + (u * MU[1] + v * MV[1] + z * MZ[1]) / CAM.scale]; }
+function w2s(x, y, z) { const [u, v] = rot(x, y); return uvz2s(u, v, z || 0); }
+// screen direction (unit) of a world-plane angle
+function dirS(a) { const b = a - CAM.psi, c = Math.cos(b), s = Math.sin(b); const x = c * MU[0] + s * MV[0], y = c * MU[1] + s * MV[1], m = Math.hypot(x, y) || 1; return [x / m, y / m]; }
+function angS(a) { const [x, y] = dirS(a); return Math.atan2(-y, x); } // screen angle, math sense
+// put the canvas transform onto the flight plane at screen point (x,y), local x along world angle a
+function decal(x, y, a, k) {
+  const b = a - CAM.psi, c = Math.cos(b), s = Math.sin(b);
+  ctx.setTransform((c * MU[0] + s * MV[0]) * k, (c * MU[1] + s * MV[1]) * k, (s * MU[0] - c * MV[0]) * k, (s * MU[1] - c * MV[1]) * k, x, y);
 }
-function angS(a) { return a - CAM.psi; } // world angle -> screen angle (math sense)
-
-function drawSprite(spr, x, y, a, scaleUp) {
+function resetT() { ctx.setTransform(1, 0, 0, 1, 0, 0); }
+const DARK_CACHE = {};
+function darkPal(pal) { const o = {}; for (const k in pal) o[k] = shade(pal[k], -0.55); o.k = '#05030a'; o.e = '#3a2010'; o.w = '#444'; return o; }
+// stacked sprite: a few darker layers behind give the hull thickness
+function drawShipIso(shape, pal, x, y, a, k) {
+  k = k || SPR_K;
+  const spr = sprite(shape, pal), dk = sprite(shape, darkPal(pal));
+  const layers = [[-3, dk], [-2, dk], [-1, dk], [0, spr]];
+  for (const [dz, im] of layers) {
+    decal(x + MZ[0] * dz * k, y + MZ[1] * dz * k, a, k);
+    ctx.drawImage(im, -im.width / 2, -im.height / 2);
+  }
+  resetT();
+  return spr;
+}
+function drawSprite(spr, x, y, a, scaleUp) { // flat screen-space sprite (title screen)
   ctx.save(); ctx.translate(Math.round(x), Math.round(y)); ctx.rotate(-a);
   const k = scaleUp || 1;
   ctx.drawImage(spr, -spr.width * k / 2, -spr.height * k / 2, spr.width * k, spr.height * k);
   ctx.restore();
 }
+const STRUCT_CV = { a: null, b: null };
+function drawStructIso(x, y, style, t, s) {
+  const k = 1.15, N = 200;
+  if (!STRUCT_CV.a) for (const key of ['a', 'b']) { const c = document.createElement('canvas'); c.width = N; c.height = N; STRUCT_CV[key] = c; }
+  const A = STRUCT_CV.a, B = STRUCT_CV.b, ax = A.getContext('2d'), bx = B.getContext('2d');
+  ax.clearRect(0, 0, N, N); drawStructure(ax, N / 2, N / 2, style, t, 0, s);
+  bx.globalCompositeOperation = 'copy'; bx.drawImage(A, 0, 0);
+  bx.globalCompositeOperation = 'source-atop'; bx.fillStyle = 'rgba(8,4,16,.68)'; bx.fillRect(0, 0, N, N);
+  bx.globalCompositeOperation = 'source-over';
+  for (const dz of [-6, -4, -2]) { decal(x + MZ[0] * dz * k, y + MZ[1] * dz * k, CAM.psi, k); ctx.drawImage(B, -N / 2, -N / 2); }
+  decal(x, y, CAM.psi, k); ctx.drawImage(A, -N / 2, -N / 2);
+  resetT();
+}
+function poly(pts, fill) { ctx.fillStyle = fill; ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); ctx.fill(); }
+// axis-aligned box in (u,v,z) camera space: shows top, front (+z) and left (-u) faces
+function isoBox(u0, v0, z0, w, h, d, col) {
+  const a = u0 - w / 2, b = u0 + w / 2, f = z0 + d / 2, k = z0 - d / 2, t = v0 + h;
+  poly([uvz2s(a, t, k), uvz2s(b, t, k), uvz2s(b, t, f), uvz2s(a, t, f)], shade(col, 0.18));
+  poly([uvz2s(a, v0, f), uvz2s(b, v0, f), uvz2s(b, t, f), uvz2s(a, t, f)], col);
+  poly([uvz2s(a, v0, k), uvz2s(a, v0, f), uvz2s(a, t, f), uvz2s(a, t, k)], shade(col, -0.3));
+}
 
-// ---------- flight view ----------
 function updateCamera(dt) {
   const P = G.ship, s = curSys();
   const r = Math.hypot(P.x, P.y);
   let psiT = s.kind === 'planet' ? Math.atan2(P.y, P.x) - PI / 2 : 0;
-  R.cam.psi += wrapAng(psiT - R.cam.psi) * Math.min(1, dt * 3);
+  const dpsi = wrapAng(psiT - R.cam.psi);
+  R.cam.psi += Math.abs(dpsi) > 0.6 ? dpsi : dpsi * Math.min(1, dt * 3);
   let sc;
-  if (s.kind === 'planet') sc = clamp((r - s.R) / 110, 1.5, 4000); else sc = 3;
+  if (s.kind === 'planet') sc = clamp((r - s.R) / 110, 1.5, 9000); else sc = 3;
   if (P.grounded) sc = 1.5;
-  // keep nearby action in view
   let fit = 0;
   for (const sh of R.ships) if (sh.side === 'E' && !sh.dead) { const d = Math.hypot(sh.x - P.x, sh.y - P.y); if (d < 15000) fit = Math.max(fit, Math.min(d, 2200)); }
   const T = targetState();
@@ -63,31 +108,27 @@ function updateCamera(dt) {
   R.cam.scale = Math.exp(lerp(Math.log(R.cam.scale), Math.log(sc), Math.min(1, dt * 2.5)));
 }
 
+// ---------- flight view ----------
 function renderFlight(cam) {
   const s = curSys(), P = G.ship;
-  CAM = { x: cam.x + (R.cam.shake ? (Math.random() - 0.5) * R.cam.shake * cam.scale : 0), y: cam.y + (R.cam.shake ? (Math.random() - 0.5) * R.cam.shake * cam.scale : 0), psi: cam.psi, scale: cam.scale, cx: W / 2, cy: H / 2 };
-  // sky
+  const sh0 = R.cam.shake ? R.cam.shake * cam.scale : 0;
+  CAM = { x: cam.x + (Math.random() - 0.5) * sh0, y: cam.y + (Math.random() - 0.5) * sh0, psi: cam.psi, scale: cam.scale, cx: W / 2, cy: H * 0.52 };
+  resetT();
   let skyK = 0;
-  if (s.kind === 'planet') {
-    const alt = Math.hypot(CAM.x, CAM.y) - s.R;
-    skyK = Math.pow(clamp(rhoAt(s, alt) / s.rho0, 0, 1), 0.35);
-  }
+  if (s.kind === 'planet') skyK = Math.pow(clamp(rhoAt(s, Math.hypot(CAM.x, CAM.y) - s.R) / s.rho0, 0, 1), 0.35);
   ctx.fillStyle = s.kind === 'planet' ? mixCol('#02010a', s.col.sky, skyK) : '#03020a';
   ctx.fillRect(0, 0, W, H);
-  if (s.kind === 'planet' && skyK > 0.05) { // gradient toward horizon
+  if (s.kind === 'planet' && skyK > 0.05) {
     const g = ctx.createLinearGradient(0, 0, 0, H);
     g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, s.col.haze + Math.round(skyK * 160).toString(16).padStart(2, '0'));
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
   }
   if (s.kind === 'deep') drawNebula(s);
-  // stars
   const starA = 1 - skyK * 1.6;
   if (starA > 0) {
     const c = Math.cos(CAM.psi), sn = Math.sin(CAM.psi), D = Math.hypot(W, H) * 0.6;
-    const ox = (CAM.x * 1e-6) % 1, oy = (CAM.y * 1e-6) % 1;
-    ctx.globalAlpha = clamp(starA, 0, 1);
     for (const st of STARS) {
-      let u = st.u + ox * 0.1, v = st.v + oy * 0.1;
+      const u = st.u, v = st.v;
       const x = W / 2 + (u * c + v * sn) * D, y = H / 2 - (-u * sn + v * c) * D;
       if (x < 0 || y < 0 || x >= W || y >= H) continue;
       ctx.fillStyle = st.c; ctx.globalAlpha = clamp(starA, 0, 1) * (0.35 + st.b * 0.65);
@@ -100,71 +141,72 @@ function renderFlight(cam) {
   for (const l of s.locs) {
     if (l.type === 'port') continue;
     const st = locState(l), [x, y] = w2s(st.x, st.y);
-    if (x < -80 || y < -80 || x > W + 80 || y > H + 80) continue;
-    const style = l.type === 'gate' ? 'gate' : l.style;
-    drawStructure(ctx, x, y, style, R.t, 0, 1);
-    txt(l.name.toUpperCase(), x, y + (l.type === 'gate' ? 36 : 30), l.type === 'gate' ? '#bfa8ff' : '#ffd27a', 'center');
+    if (x < -90 || y < -90 || x > W + 90 || y > H + 90) continue;
+    drawStructIso(x, y, l.type === 'gate' ? 'gate' : l.style, R.t, 1);
+    txt(l.name.toUpperCase(), x, y + (l.type === 'gate' ? 36 : 32), l.type === 'gate' ? '#bfa8ff' : '#ffd27a', 'center');
   }
-  // rocks
-  for (const rk of R.rocks) {
-    const [x, y] = w2s(rk.x, rk.y), rr = clamp(rk.rad / CAM.scale, 1.5, 60);
-    if (x < -rr || y < -rr || x > W + rr || y > H + rr) continue;
-    drawRock(x, y, rr, rk);
-  }
+  // rocks (far to near)
+  const rocks = [];
+  for (const rk of R.rocks) { const [x, y] = w2s(rk.x, rk.y), rr = clamp(rk.rad / CAM.scale, 1.5, 70); if (x < -rr * 2 || y < -rr * 2 || x > W + rr * 2 || y > H + rr * 2) continue; rocks.push([rk, rr]); }
+  for (const [rk, rr] of rocks) drawRock(rk, rr);
   // pods
-  for (const p of R.pods) { const [x, y] = w2s(p.x, p.y); if (x < 0 || y < 0 || x > W || y > H) continue; ctx.fillStyle = '#120c1a'; ctx.fillRect(Math.round(x) - 2, Math.round(y) - 2, 5, 5); ctx.fillStyle = p.cr ? '#ffd166' : '#7fe0a8'; ctx.fillRect(Math.round(x) - 1, Math.round(y) - 1, 3, 3); if ((R.t * 3 | 0) % 2) { ctx.fillStyle = '#fff'; ctx.fillRect(Math.round(x), Math.round(y) - 3, 1, 1); } }
+  for (const p of R.pods) { const [x, y] = w2s(p.x, p.y); if (x < 0 || y < 0 || x > W || y > H) continue; isoPod(x, y, p.cr ? '#ffd166' : '#7fe0a8'); }
+  // ground shadow under the player when low
+  if (s.kind === 'planet' && R.mode !== 'dead') {
+    const th = Math.atan2(P.y, P.x), gr = s.R + terrainH(s, th), agl = Math.hypot(P.x, P.y) - gr;
+    if (agl < 1500 && agl > 0) { const [gx, gy] = w2s(gr * Math.cos(th), gr * Math.sin(th)); const w = Math.round(10 * (1 - agl / 1500)) + 4; ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(Math.round(gx - w), Math.round(gy - 1), w * 2, 3); }
+  }
   // particles
   for (const p of R.parts) {
     const [x, y] = w2s(p.x, p.y);
     if (x < -10 || y < -10 || x > W + 10 || y > H + 10) continue;
-    ctx.globalAlpha = clamp(p.life / p.max, 0, 1);
-    ctx.fillStyle = p.col;
-    if (p.ring) { pxRing(ctx, x, y, 2 + (1 - p.life / p.max) * 5, p.col, 2); }
+    ctx.globalAlpha = clamp(p.life / p.max, 0, 1); ctx.fillStyle = p.col;
+    if (p.ring) pxRing(ctx, x, y, 2 + (1 - p.life / p.max) * 5, p.col, 2);
     else ctx.fillRect(Math.floor(x), Math.floor(y), p.sz, p.sz);
   }
   ctx.globalAlpha = 1;
-  // bolts
   for (const b of R.bolts) {
-    const [x, y] = w2s(b.x, b.y), [x2, y2] = w2s(b.x - (b.vx) * 0.012, b.y - (b.vy) * 0.012);
+    const [x, y] = w2s(b.x, b.y), [x2, y2] = w2s(b.x - b.vx * 0.012, b.y - b.vy * 0.012);
     if (x < -20 || y < -20 || x > W + 20 || y > H + 20) continue;
     pxLine(ctx, x, y, x2, y2, b.col);
   }
-  for (const m of R.missiles) { const [x, y] = w2s(m.x, m.y); drawSprite(sprite('missile', { b: '#d0d0d0' }), x, y, angS(m.ang)); }
+  for (const m of R.missiles) { const [x, y] = w2s(m.x, m.y); drawShipIso('missile', { b: '#d0d0d0' }, x, y, m.ang, 1.2); }
   // ships
   const T = targetState();
   for (const sh of R.ships) {
     const [x, y] = w2s(sh.x, sh.y);
     if (x < -30 || y < -30 || x > W + 30 || y > H + 30) continue;
     const pal = sh.kind === 'ilsa' ? HULL_PAL.wren : sh.side === 'P' ? TEAM_PAL[sh.faction] || TEAM_PAL.ally : TEAM_PAL[sh.faction] || TEAM_PAL.raiders;
-    drawSprite(sprite(ENEMY[sh.kind].sprite, pal), x, y, angS(sh.ang));
-    if (sh.shT < 0.25 && sh.sh > 0) pxRing(ctx, x, y, ENEMY[sh.kind].big ? 18 : 10, 'rgba(127,224,255,.8)', 1.5);
+    drawShipIso(ENEMY[sh.kind].sprite, pal, x, y, sh.ang, ENEMY[sh.kind].big ? SPR_K * 1.3 : SPR_K);
+    if (sh.shT < 0.25 && sh.sh > 0) pxRing(ctx, x, y, ENEMY[sh.kind].big ? 22 : 12, 'rgba(127,224,255,.8)', 1.5);
     const isT = T && T.ship === sh;
     const col = sh.side === 'E' ? '#ff4f6d' : sh.side === 'P' ? '#7fe0a8' : '#cfcfcf';
     if (isT || sh.side === 'E') {
-      const w = 16; ctx.fillStyle = '#000'; ctx.fillRect(Math.round(x - w / 2), Math.round(y - 15), w, 3);
-      ctx.fillStyle = '#7fe0ff'; ctx.fillRect(Math.round(x - w / 2), Math.round(y - 15), Math.round(w * sh.sh / sh.maxSh), 1);
-      ctx.fillStyle = col; ctx.fillRect(Math.round(x - w / 2), Math.round(y - 14), Math.round(w * sh.hp / sh.maxHp), 1);
+      const w = 16; ctx.fillStyle = '#000'; ctx.fillRect(Math.round(x - w / 2), Math.round(y - 17), w, 3);
+      ctx.fillStyle = '#7fe0ff'; ctx.fillRect(Math.round(x - w / 2), Math.round(y - 17), Math.round(w * sh.sh / sh.maxSh), 1);
+      ctx.fillStyle = col; ctx.fillRect(Math.round(x - w / 2), Math.round(y - 16), Math.round(w * sh.hp / sh.maxHp), 1);
     }
-    if (isT) { corners(x, y, 12, '#ffd166'); txt(sh.name.toUpperCase(), x, y + 13, '#ffd166', 'center'); }
-    else if ((sh.kind === 'ilsa' || sh.side === 'N') && CAM.scale < 40) txt(sh.name.toUpperCase(), x, y + 11, col, 'center');
+    if (isT) { corners(x, y, 13, '#ffd166'); txt(sh.name.toUpperCase(), x, y + 14, '#ffd166', 'center'); }
+    else if ((sh.kind === 'ilsa' || sh.side === 'N') && CAM.scale < 40) txt(sh.name.toUpperCase(), x, y + 12, col, 'center');
   }
   // player
   if (R.mode !== 'dead') {
     const [x, y] = w2s(P.x, P.y);
     const spr = sprite(P.hull, HULL_PAL[P.hull]);
-    drawSprite(spr, x, y, angS(P.ang));
-    if (P.shT < 0.25 && P.sh > 0) pxRing(ctx, x, y, 11, 'rgba(127,224,255,.85)', 1.5);
-    if (R.eng.level > 0.05 && R.eng.thrust > 0) { // flame
-      const a = angS(P.ang) + PI, L = 4 + R.eng.level * 6 * (R.eng.mode === 'pulse' ? (R.eng.pulse > 0.6 ? 1.6 : 0.4) : 1) + Math.random() * 2;
+    if (R.eng.level > 0.05 && R.eng.thrust > 0) { // flame on the plane, behind the hull
+      const L = 4 + R.eng.level * 6 * (R.eng.mode === 'pulse' ? (R.eng.pulse > 0.6 ? 1.6 : 0.4) : 1) + Math.random() * 2;
       const fc = R.eng.mode === 'jet' ? '#ffd166' : R.eng.mode === 'pulse' ? '#bfefff' : '#ff9aff';
-      pxLine(ctx, x + Math.cos(a) * (spr.width / 2), y - Math.sin(a) * (spr.width / 2), x + Math.cos(a) * (spr.width / 2 + L), y - Math.sin(a) * (spr.width / 2 + L), fc);
+      decal(x, y, P.ang, SPR_K); ctx.fillStyle = fc; ctx.fillRect(-spr.width / 2 - L, -1, L, 2); ctx.fillStyle = '#fff'; ctx.fillRect(-spr.width / 2 - L * 0.4, -0.5, L * 0.4, 1); resetT();
     }
-    if (P.heat > 0.25) { // reentry plasma
-      const va = angS(Math.atan2(P.vy, P.vx));
+    drawShipIso(P.hull, HULL_PAL[P.hull], x, y, P.ang);
+    if (P.shT < 0.25 && P.sh > 0) pxRing(ctx, x, y, 13, 'rgba(127,224,255,.85)', 1.5);
+    if (P.heat > 0.25) {
+      const [vx, vy] = dirS(Math.atan2(P.vy, P.vx));
+      const va = Math.atan2(vy, vx);
       for (let i = 0; i < 10 * Math.min(P.heat, 2); i++) {
-        const a = va + (Math.random() - 0.5) * 2.2, d = 8 + Math.random() * 5;
+        const a = va + (Math.random() - 0.5) * 2.2, d = 9 + Math.random() * 5;
         ctx.fillStyle = pick(Math.random, P.heat > 1 ? ['#ffffff', '#ffd166', '#ff4f6d'] : ['#ff9a3a', '#ffd166', '#ff6b4a']);
-        ctx.fillRect(Math.round(x + Math.cos(a) * d), Math.round(y - Math.sin(a) * d), 1 + (Math.random() < 0.3), 1);
+        ctx.fillRect(Math.round(x + Math.cos(a) * d), Math.round(y + Math.sin(a) * d), 1 + (Math.random() < 0.3), 1);
       }
     }
     drawMarkers(x, y);
@@ -173,17 +215,21 @@ function renderFlight(cam) {
   if (T) {
     const [tx, ty] = w2s(T.x, T.y);
     if (tx < 8 || ty < 8 || tx > W - 8 || ty > H - 8) {
-      const a = Math.atan2(ty - H / 2, tx - W / 2), m = 18;
-      const ex = clamp(W / 2 + Math.cos(a) * W, m, W - m), ey = clamp(H / 2 + Math.sin(a) * H, m + 10, H - m);
+      const a = Math.atan2(ty - CAM.cy, tx - CAM.cx), m = 18;
       const k = Math.min((W / 2 - m) / Math.abs(Math.cos(a) || 1e-9), (H / 2 - m) / Math.abs(Math.sin(a) || 1e-9));
       const ax = W / 2 + Math.cos(a) * k, ay = H / 2 + Math.sin(a) * k;
-      void ex; void ey;
-      ctx.fillStyle = '#ffd166';
-      for (let i = 0; i < 5; i++) { pxLine(ctx, ax, ay, ax - Math.cos(a + 0.5) * 7, ay - Math.sin(a + 0.5) * 7, '#ffd166'); pxLine(ctx, ax, ay, ax - Math.cos(a - 0.5) * 7, ay - Math.sin(a - 0.5) * 7, '#ffd166'); }
-      const d = Math.hypot(T.x - P.x, T.y - P.y);
-      txt(fmtDist(d), ax - Math.cos(a) * 20, ay - Math.sin(a) * 20 - 4, '#ffd166', 'center');
-    } else if (!T.ship && !(T.loc && T.loc.type === 'port')) corners(tx, ty, 26, 'rgba(255,209,102,.7)');
+      pxLine(ctx, ax, ay, ax - Math.cos(a + 0.5) * 7, ay - Math.sin(a + 0.5) * 7, '#ffd166');
+      pxLine(ctx, ax, ay, ax - Math.cos(a - 0.5) * 7, ay - Math.sin(a - 0.5) * 7, '#ffd166');
+      txt(fmtDist(Math.hypot(T.x - P.x, T.y - P.y)), ax - Math.cos(a) * 22, ay - Math.sin(a) * 22 - 4, '#ffd166', 'center');
+    } else if (!T.ship && !(T.loc && T.loc.type === 'port')) corners(tx, ty, 28, 'rgba(255,209,102,.7)');
   }
+}
+function isoPod(x, y, col) {
+  x = Math.round(x); y = Math.round(y);
+  ctx.fillStyle = '#120c1a'; ctx.fillRect(x - 3, y - 3, 6, 6);
+  ctx.fillStyle = shade(col, -0.4); ctx.fillRect(x - 2, y - 1, 4, 3);
+  ctx.fillStyle = col; ctx.fillRect(x - 1, y - 2, 4, 2);
+  if ((R.t * 3 | 0) % 2) { ctx.fillStyle = '#fff'; ctx.fillRect(x, y - 4, 1, 1); }
 }
 function corners(x, y, r, col) {
   x = Math.round(x); y = Math.round(y);
@@ -195,38 +241,39 @@ function drawMarkers(x, y) {
   if (P.grounded) return;
   const v = Math.hypot(P.vx, P.vy);
   if (v > 1) {
-    const a = angS(Math.atan2(P.vy, P.vx)), r = 26;
-    const px = x + Math.cos(a) * r, py = y - Math.sin(a) * r;
+    const [dx, dy] = dirS(Math.atan2(P.vy, P.vx)), r = 28;
+    const px = x + dx * r, py = y + dy * r;
     pxRing(ctx, px, py, 3, '#7fe0a8'); ctx.fillStyle = '#7fe0a8'; ctx.fillRect(Math.round(px) - 6, Math.round(py), 3, 1); ctx.fillRect(Math.round(px) + 4, Math.round(py), 3, 1); ctx.fillRect(Math.round(px), Math.round(py) - 6, 1, 3);
-    const rx = x - Math.cos(a) * r, ry = y + Math.sin(a) * r;
+    const rx = x - dx * r, ry = y - dy * r;
     pxLine(ctx, rx - 3, ry - 3, rx + 3, ry + 3, '#7fe0a8'); pxLine(ctx, rx - 3, ry + 3, rx + 3, ry - 3, '#7fe0a8');
   }
   const T = targetState();
   if (T) {
     const d = Math.hypot(T.x - P.x, T.y - P.y);
-    const ta = angS(Math.atan2(T.y - P.y, T.x - P.x));
-    const tx = x + Math.cos(ta) * 34, ty = y - Math.sin(ta) * 34;
-    ctx.fillStyle = '#ffd166'; ctx.fillRect(Math.round(tx) - 1, Math.round(ty) - 1, 3, 3);
+    const [tx, ty] = dirS(Math.atan2(T.y - P.y, T.x - P.x));
+    ctx.fillStyle = '#ffd166'; ctx.fillRect(Math.round(x + tx * 36) - 1, Math.round(y + ty * 36) - 1, 3, 3);
     if (d < 80000) {
-      const rvx = P.vx - T.vx, rvy = P.vy - T.vy, rv = Math.hypot(rvx, rvy);
-      if (rv > 0.3) {
-        const ra = angS(Math.atan2(rvy, rvx)), qx = x + Math.cos(ra) * 20, qy = y - Math.sin(ra) * 20;
-        pxRing(ctx, qx, qy, 2, '#ff7aff'); ctx.fillStyle = '#ff7aff'; ctx.fillRect(Math.round(qx), Math.round(qy) - 5, 1, 2);
+      const rvx = P.vx - T.vx, rvy = P.vy - T.vy;
+      if (Math.hypot(rvx, rvy) > 0.3) {
+        const [qx, qy] = dirS(Math.atan2(rvy, rvx));
+        pxRing(ctx, x + qx * 21, y + qy * 21, 2, '#ff7aff'); ctx.fillStyle = '#ff7aff'; ctx.fillRect(Math.round(x + qx * 21), Math.round(y + qy * 21) - 5, 1, 2);
       }
     }
   }
-  // heading tick
-  const ha = angS(P.ang);
-  ctx.fillStyle = '#ffffff'; ctx.fillRect(Math.round(x + Math.cos(ha) * 16), Math.round(y - Math.sin(ha) * 16), 1, 1);
+  const [hx, hy] = dirS(P.ang);
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(Math.round(x + hx * 17), Math.round(y + hy * 17), 1, 1);
 }
-const ROCK_SHAPES = {};
-function drawRock(x, y, rr, rk) {
-  const r = mkRng(rk.seed), n = 9;
-  const pts = [];
-  for (let i = 0; i < n; i++) { const a = i / n * TAU + rk.rot + R.t * rk.spin * 0.1; const k = 0.7 + r() * 0.35; pts.push([x + Math.cos(a) * rr * k, y + Math.sin(a) * rr * k]); }
-  ctx.fillStyle = '#4a3e36'; ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); ctx.fill();
-  if (rr > 4) { ctx.fillStyle = '#6a5a4a'; ctx.beginPath(); pts.slice(0, 5).forEach((p, i) => { const q = [lerp(p[0], x, 0.3) - 1, lerp(p[1], y, 0.3) - 1]; i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]); }); ctx.lineTo(x, y); ctx.closePath(); ctx.fill(); }
-  if (rr > 8) { ctx.fillStyle = '#2a221e'; ctx.fillRect(Math.round(x + rr * 0.2), Math.round(y + rr * 0.1), Math.max(2, rr / 6 | 0), Math.max(2, rr / 6 | 0)); }
+function drawRock(rk, rr) {
+  const r = mkRng(rk.seed), n = 9, ks = [];
+  for (let i = 0; i < n; i++) ks.push(0.7 + r() * 0.35);
+  const [u0, v0] = rot(rk.x, rk.y);
+  const R0 = rk.rad, spin = rk.rot + R.t * rk.spin * 0.1;
+  const layer = (z, f, col) => {
+    const pts = [];
+    for (let i = 0; i < n; i++) { const a = i / n * TAU + spin; pts.push(uvz2s(u0 + Math.cos(a) * R0 * ks[i] * f, v0 + Math.sin(a) * R0 * ks[i] * f, z)); }
+    poly(pts, col);
+  };
+  layer(-R0 * 0.55, 0.75, '#2a221e'); layer(-R0 * 0.25, 0.95, '#3a3029'); layer(0, 1, '#4a3e36'); layer(R0 * 0.3, 0.8, '#5e4e42'); layer(R0 * 0.55, 0.45, '#6e5c4c');
 }
 let NEB = null;
 function drawNebula(s) {
@@ -239,7 +286,6 @@ function drawNebula(s) {
       g.addColorStop(0, s.neb + 'aa'); g.addColorStop(1, s.neb + '00');
       x.fillStyle = g; x.fillRect(0, 0, W, H);
     }
-    // dither
     const id = x.getImageData(0, 0, W, H), d = id.data;
     for (let yy = 0; yy < H; yy++) for (let xx = 0; xx < W; xx++) { const i = (yy * W + xx) * 4; const q = ((xx & 1) ^ (yy & 1)) ? 10 : -10; for (let k = 0; k < 3; k++) d[i + k] = clamp(Math.round((d[i + k] + q) / 24) * 24, 0, 255); }
     x.putImageData(id, 0, 0);
@@ -261,112 +307,137 @@ function surfCol(s, raw, h) {
   if (k > 0.5) return s.col.rock;
   return k > 0.2 ? s.col.ground2 : s.col.ground;
 }
+
+// ---------- planets: pixel globe when far, terrain diorama when near ----------
+let GLOBE = null;
+// Renders only the part of the globe that is on screen, at a chunky pixel size, into a cached canvas.
+function drawGlobe(s) {
+  const [cx, cy] = w2s(0, 0), rp = s.R / CAM.scale;
+  const ra = rp + Math.max(4, s.atmTop * 0.9 / CAM.scale);
+  if (cx + ra < 0 || cx - ra > W || cy + ra < 0 || cy - ra > H) return;
+  const blk = rp * 2 < 150 ? 1 : rp * 2 < 400 ? 2 : 3; // screen px per texel
+  const x0 = Math.max(0, Math.floor(cx - ra)), y0 = Math.max(0, Math.floor(cy - ra)), x1 = Math.min(W, Math.ceil(cx + ra)), y1 = Math.min(H, Math.ceil(cy + ra));
+  if (x1 <= x0 || y1 <= y0) return;
+  const now = performance.now(), G0 = GLOBE;
+  const fresh = G0 && G0.id === s.id && Math.abs(G0.rp / rp - 1) < 0.03 && Math.abs(wrapAng(G0.psi - CAM.psi)) * rp < 2 * blk &&
+    G0.x0 - (cx - G0.cx) <= x0 + blk && G0.y0 - (cy - G0.cy) <= y0 + blk && G0.x1 - (cx - G0.cx) >= x1 - blk && G0.y1 - (cy - G0.cy) >= y1 - blk;
+  const covered = G0 && G0.id === s.id && Math.abs(G0.rp / rp - 1) < 0.03 && G0.x0 - (cx - G0.cx) <= x0 + blk && G0.y0 - (cy - G0.cy) <= y0 + blk && G0.x1 - (cx - G0.cx) >= x1 - blk && G0.y1 - (cy - G0.cy) >= y1 - blk;
+  if (!covered || (!fresh && now - G0.at > 150) || (now - G0.at > 400 && Math.abs(wrapAng(G0.psi - CAM.psi)) * rp > 0.5)) {
+    const tw = Math.ceil((x1 - x0) / blk), th = Math.ceil((y1 - y0) / blk);
+    const c = (G0 && G0.c.width === tw && G0.c.height === th) ? G0.c : document.createElement('canvas'); c.width = tw; c.height = th;
+    const x = c.getContext('2d'), img = x.createImageData(tw, th), d = img.data;
+    const L = [-0.45, 0.55, 0.7], Lm = Math.hypot(...L), cols = {}, rgb = h => cols[h] || (cols[h] = hexRgb(h));
+    const [ar, ag, ab] = rgb(s.col.atm), snow = rgb(s.col.snow);
+    for (let j = 0; j < th; j++) for (let i = 0; i < tw; i++) {
+      const o = (j * tw + i) * 4;
+      const X = (x0 + (i + 0.5) * blk - cx) / rp, Y = -(y0 + (j + 0.5) * blk - cy) / rp, rr = X * X + Y * Y;
+      if (rr > 1) { // atmosphere halo
+        const k = 1 - (Math.sqrt(rr) - 1) * rp / (ra - rp);
+        if (k <= 0) { d[o + 3] = 0; continue; }
+        d[o] = ar; d[o + 1] = ag; d[o + 2] = ab; d[o + 3] = Math.round(k * k * 4) / 4 * 150; continue;
+      }
+      const D = Math.sqrt(1 - rr);
+      const Z1 = -Y * sE + D * cE, v = Y * cE + D * sE, u = X * cY + Z1 * sY, z = -X * sY + Z1 * cY;
+      const lon = Math.atan2(v, u) + CAM.psi, lat = Math.asin(clamp(z, -1, 1));
+      const raw = terrainRaw(s, lon + 0.5 * Math.sin(lat * 3.1 + lon * 2)) - Math.abs(lat) * s.tAmp * 0.2;
+      const col = Math.abs(lat) > 1.2 ? snow : rgb(surfCol(s, raw, Math.max(raw, 0)));
+      const lum = clamp((X * L[0] + Y * L[1] + D * L[2]) / Lm, 0, 1);
+      const q = ((i + j) & 1) ? 0.07 : -0.07;
+      const lev = Math.round(clamp(0.22 + lum * 0.95 + q, 0.12, 1.15) * 5) / 5;
+      const rim = Math.pow(1 - D, 3) * 0.9;
+      d[o] = clamp(col[0] * lev + ar * rim, 0, 255); d[o + 1] = clamp(col[1] * lev + ag * rim, 0, 255); d[o + 2] = clamp(col[2] * lev + ab * rim, 0, 255); d[o + 3] = 255;
+    }
+    x.putImageData(img, 0, 0);
+    GLOBE = { id: s.id, rp, psi: CAM.psi, at: now, c, cx, cy, x0, y0, x1: x0 + tw * blk, y1: y0 + th * blk, blk };
+  }
+  const Gb = GLOBE;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(Gb.c, Math.round(Gb.x0 + cx - Gb.cx), Math.round(Gb.y0 + cy - Gb.cy), Gb.c.width * Gb.blk, Gb.c.height * Gb.blk);
+}
 function drawPlanet(s) {
   const D = Math.hypot(W, H) * CAM.scale;
   const camR = Math.hypot(CAM.x, CAM.y), phi = Math.atan2(CAM.y, CAM.x);
-  const full = D > s.R * 0.6 || camR - s.R > D * 3;
-  let a0, a1, N;
-  if (full) { a0 = 0; a1 = TAU; N = 360; }
-  else { const span = Math.min(PI, D / s.R * 1.2 + 0.0005); a0 = phi - span; a1 = phi + span; N = 260; }
-  // atmosphere bands
-  if (s.atmTop) {
-    const bands = [[1, 0.10], [0.55, 0.12], [0.25, 0.16]];
-    for (const [f, al] of bands) {
-      ctx.fillStyle = s.col.atm; ctx.globalAlpha = al * (1 - clamp((Math.hypot(CAM.x, CAM.y) - s.R) / (s.atmTop * 1.2), 0, 0.7));
-      if (full) { const [cx, cy] = w2s(0, 0); ctx.beginPath(); ctx.arc(cx, cy, (s.R + s.atmTop * f) / CAM.scale, 0, TAU); ctx.fill(); }
-      else {
-        ctx.beginPath();
-        for (let i = 0; i <= 60; i++) { const a = a0 + (a1 - a0) * i / 60, r = s.R + s.atmTop * f; const [x, y] = w2s(r * Math.cos(a), r * Math.sin(a)); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
-        const rin = Math.max(0, s.R - D * 2);
-        for (let i = 60; i >= 0; i--) { const a = a0 + (a1 - a0) * i / 60; const [x, y] = w2s(rin * Math.cos(a), rin * Math.sin(a)); ctx.lineTo(x, y); }
-        ctx.closePath(); ctx.fill();
-      }
-    }
-    ctx.globalAlpha = 1;
-  }
-  // terrain polygon
+  if (D > s.R * 0.5 || camR - s.R - s.tAmp > H * CAM.scale * 0.75) { drawGlobe(s); return; }
+  const span = Math.min(PI * 0.5, D / s.R * 1.3 + 0.0005), a0 = phi - span, a1 = phi + span, N = 200;
+  const Dz = clamp(CAM.scale * 70, 250, 60000);
   const pts = [];
   for (let i = 0; i <= N; i++) {
-    const a = a0 + (a1 - a0) * i / N;
-    const raw = terrainRaw(s, a), h = terrainH(s, a);
-    const r = s.R + h;
-    const [x, y] = w2s(r * Math.cos(a), r * Math.sin(a));
-    pts.push([x, y, surfCol(s, raw, h)]);
+    const a = a0 + (a1 - a0) * i / N, raw = terrainRaw(s, a), h = terrainH(s, a), r = s.R + h;
+    const [u, v] = rot(r * Math.cos(a), r * Math.sin(a));
+    pts.push({ u, v, col: surfCol(s, raw, h), sea: s.sea && raw < 0 });
   }
-  ctx.fillStyle = ditherPat(s.col.ground2, s.col.deep);
-  ctx.beginPath();
-  pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]));
-  if (!full) {
-    const rin = Math.max(0, s.R - D * 2);
-    for (let i = 8; i >= 0; i--) { const a = a0 + (a1 - a0) * i / 8; const [x, y] = w2s(rin * Math.cos(a), rin * Math.sin(a)); ctx.lineTo(x, y); }
+  // top surface strips, far (large u) to near
+  const order = [];
+  for (let i = 0; i < N; i++) order.push(i);
+  order.sort((a, b) => (pts[b].u + pts[b + 1].u) - (pts[a].u + pts[a + 1].u));
+  for (const i of order) {
+    const p = pts[i], q = pts[i + 1];
+    const slope = (q.v - p.v) / Math.max(1, Math.abs(q.u - p.u));
+    const col = p.sea ? p.col : shade(p.col, clamp(-slope * 0.6, -0.35, 0.25));
+    poly([uvz2s(p.u, p.v, -Dz), uvz2s(q.u, q.v, -Dz), uvz2s(q.u, q.v, Dz), uvz2s(p.u, p.v, Dz)], col);
   }
-  ctx.closePath(); ctx.fill();
-  // surface strip
-  const lw = clamp(Math.round(400 / CAM.scale), 2, 6);
-  ctx.lineWidth = lw;
-  for (let i = 1; i < pts.length; i++) {
-    const p = pts[i - 1], q = pts[i];
-    ctx.strokeStyle = p[2]; ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); ctx.stroke();
+  // back rim (haze line) and front face of the slab
+  const deep = Math.max(H, W) * CAM.scale * 2;
+  const earth = ditherPat(s.col.ground2, s.col.deep), water = ditherPat(shade(s.col.sea, -0.35), s.col.deep);
+  for (let i = 0; i < N; i++) {
+    const p = pts[i], q = pts[i + 1];
+    poly([uvz2s(p.u, p.v, Dz), uvz2s(q.u, q.v, Dz), uvz2s(q.u, q.v - deep, Dz), uvz2s(p.u, p.v - deep, Dz)], p.sea ? water : earth);
   }
-  ctx.lineWidth = 1;
-  if (full) { // a few continents/oceans dots for character when far away
-    return;
-  }
-  // close-up details: clouds, cities, pads
-  const alt = camR - s.R;
-  if (CAM.scale < 80) drawClouds(s, a0, a1);
-  if (CAM.scale < 60) for (const l of s.locs) if (l.type === 'port' && Math.abs(wrapAng(l.theta - phi)) < (a1 - a0)) drawPort(s, l);
-  void alt;
+  ctx.fillStyle = shade(s.col.ground, 0.35);
+  for (let i = 0; i < N; i++) { const p = pts[i]; const [x, y] = uvz2s(p.u, p.v, Dz); ctx.fillRect(Math.round(x), Math.round(y), 1, 1); }
+  if (CAM.scale < 80) drawClouds(s, a0, a1, Dz);
+  if (CAM.scale < 60) for (const l of s.locs) if (l.type === 'port' && Math.abs(wrapAng(l.theta - phi)) < span) drawPort(s, l, Dz);
 }
-function radialQuad(s, th, along, w, base, hgt, col) {
-  // rectangle standing on the surface at angle th + along/R, width w, from base to base+hgt
-  const R0 = s.R + base, a = th + along / s.R, ux = Math.cos(a), uy = Math.sin(a), tx = -uy, ty = ux;
-  const pts = [[-w / 2, 0], [w / 2, 0], [w / 2, hgt], [-w / 2, hgt]].map(([u, v]) => w2s(ux * (R0 + v) + tx * u, uy * (R0 + v) + ty * u));
-  ctx.fillStyle = col; ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); ctx.fill();
-  return pts;
-}
-function drawPort(s, l) {
+function surfUV(s, th, along) { const a = th + along / s.R, r = s.R + terrainH(s, a); return rot(r * Math.cos(a), r * Math.sin(a)); }
+function drawPort(s, l, Dz) {
   const r = mkRng(hashStr(l.id + 'city'));
-  const base = l.elev;
+  const boxes = [];
   for (let i = 0; i < 46; i++) {
-    const side = i % 2 ? 1 : -1, off = side * (180 + r() * 3200), w = 18 + r() * 50, h = 20 + r() * 160 * (1 - Math.abs(off) / 4000);
-    const c = shade('#2a2a3a', r() * 0.25);
-    const pts = radialQuad(s, l.theta, off, w, base - 5, h, c);
-    if (CAM.scale < 12) {
+    const side = i % 2 ? 1 : -1, off = side * (200 + r() * 3200), w = 25 + r() * 60, h = 20 + r() * 180 * (1 - Math.abs(off) / 4000), d = 25 + r() * 60;
+    const z = -(120 + r() * Math.min(Dz * 0.9, 2500));
+    const [u, v] = surfUV(s, l.theta, off);
+    boxes.push({ u, v: v - 4, z, w, h, d, col: shade('#3a3a4c', r() * 0.3 - 0.1), lit: r() });
+  }
+  // a few low hangars in front of the flight line
+  for (let i = 0; i < 6; i++) { const off = (i - 2.5) * 900 + r() * 200, [u, v] = surfUV(s, l.theta, off); if (Math.abs(off) < 260) continue; boxes.push({ u, v: v - 4, z: 160 + r() * 300, w: 60 + r() * 50, h: 12 + r() * 14, d: 50, col: '#5a5a66', lit: 0 }); }
+  const [pu, pv] = surfUV(s, l.theta, 0);
+  boxes.push({ u: pu, v: pv - 6, z: 0, w: 220, h: 6, d: 180, col: '#6a6a78', pad: true });
+  const [tu, tv] = surfUV(s, l.theta, -170);
+  boxes.push({ u: tu, v: tv - 4, z: -60, w: 20, h: 70, d: 20, col: '#4a4a5a', tower: true });
+  boxes.sort((a, b) => (-a.u + a.z) - (-b.u + b.z));
+  for (const b of boxes) {
+    isoBox(b.u, b.v, b.z, b.w, b.h, b.d, b.col);
+    if (b.tower) isoBox(b.u, b.v + b.h, b.z, 30, 10, 30, '#3a8aa8');
+    if (b.pad) {
+      const blink = (R.t * 2 | 0) % 2;
+      for (const du of [-100, 100]) for (const dz of [-80, 80]) { const [x, y] = uvz2s(b.u + du, b.v + b.h, dz); ctx.fillStyle = blink ? '#ff4f6d' : '#ffd166'; ctx.fillRect(Math.round(x), Math.round(y) - 1, 1, 2); }
+    }
+    if (b.lit > 0.2 && CAM.scale < 14) { // windows on the front face
       ctx.fillStyle = s.col.city;
-      const n = Math.floor(h / 14);
-      for (let k = 1; k < n; k++) if (r() < 0.5) { const fx = lerp(pts[0][0], pts[3][0], k / n), fy = lerp(pts[0][1], pts[3][1], k / n); const gx = lerp(pts[1][0], pts[2][0], k / n), gy = lerp(pts[1][1], pts[2][1], k / n); ctx.fillRect(Math.round(lerp(fx, gx, 0.3)), Math.round(lerp(fy, gy, 0.3)), 1, 1); ctx.fillRect(Math.round(lerp(fx, gx, 0.7)), Math.round(lerp(fy, gy, 0.7)), 1, 1); }
+      const n = Math.floor(b.h / 16);
+      for (let k = 1; k < n; k++) for (const fu of [-0.25, 0.15]) if (((k * 7 + fu * 10 + b.lit * 50) | 0) % 3) { const [x, y] = uvz2s(b.u + fu * b.w, b.v + k * 16, b.z + b.d / 2); ctx.fillRect(Math.round(x), Math.round(y), 1, 1); }
     }
   }
-  // pad
-  radialQuad(s, l.theta, 0, 220, base - 6, 6, '#5a5a66');
-  radialQuad(s, l.theta, 0, 200, base, 1.5, '#8a8a96');
-  const blink = (R.t * 2 | 0) % 2;
-  for (const u of [-100, 100]) radialQuad(s, l.theta, u, 6, base, 6, blink ? '#ff4f6d' : '#ffd166');
-  // tower
-  radialQuad(s, l.theta, -150, 14, base, 60, '#4a4a5a'); radialQuad(s, l.theta, -150, 22, base + 60, 10, '#7fe0ff');
-  if (CAM.scale < 25) { const [x, y] = w2s((s.R + base + 130) * Math.cos(l.theta), (s.R + base + 130) * Math.sin(l.theta)); txt(l.name.toUpperCase(), x, y, '#ffd27a', 'center'); }
+  if (CAM.scale < 25) { const [x, y] = uvz2s(pu, pv + 140, 0); txt(l.name.toUpperCase(), x, y, '#ffd27a', 'center'); }
 }
-function drawClouds(s, a0, a1) {
+function drawClouds(s, a0, a1, Dz) {
   if (s.id === 'ashfall') return;
   const slot = 0.004, i0 = Math.floor(a0 / slot), i1 = Math.ceil(a1 / slot);
   if (i1 - i0 > 400) return;
-  ctx.fillStyle = s.id === 'kessan' ? 'rgba(240,200,160,.55)' : 'rgba(255,255,255,.7)';
+  const list = [];
   for (let i = i0; i <= i1; i++) {
     const r = mkRng(hashStr(s.id + 'c' + i));
-    if (r() < 0.55) continue;
-    const a = i * slot + r() * slot, h = 2500 + r() * 4500, w = 800 + r() * 2600;
-    for (let k = 0; k < 4; k++) {
-      const aa = a + (k - 1.5) * w / 4 / s.R, hh = h + (r() - 0.5) * 400;
-      const [x, y] = w2s((s.R + hh) * Math.cos(aa), (s.R + hh) * Math.sin(aa));
-      const rad = Math.max(1, (w / 5 + r() * 200) / CAM.scale);
-      if (x < -rad || x > W + rad || y < -rad || y > H + rad) continue;
-      const rx = Math.round(x), ry = Math.round(y), rw = Math.round(rad), rh = Math.max(1, Math.round(rad * 0.35));
-      ctx.fillRect(rx - rw, ry - rh, rw * 2, rh * 2);
-      ctx.fillRect(rx - Math.round(rw * 0.6), ry - rh * 2, Math.round(rw * 1.2), rh);
-      ctx.fillRect(rx - Math.round(rw * 0.25), ry - rh * 3, Math.round(rw * 0.6), rh);
-    }
+    if (r() < 0.5) continue;
+    const a = i * slot + r() * slot, h = 2500 + r() * 4500, w = 800 + r() * 2400;
+    const rr = s.R + h, [u, v] = rot(rr * Math.cos(a), rr * Math.sin(a));
+    const z = -(r() * Dz * 1.6) + Dz * 0.2;
+    for (let k = 0; k < 3; k++) list.push({ u: u + (k - 1) * w * 0.35, v: v + (k === 1 ? 150 : 0), z: z + (r() - 0.5) * 600, w: w * (k === 1 ? 0.6 : 0.45), h: 120 + r() * 160, d: 500 + r() * 800 });
   }
+  list.sort((a, b) => (-a.u + a.z) - (-b.u + b.z));
+  const col = s.id === 'kessan' ? '#e8c8a0' : '#f4f8ff';
+  ctx.globalAlpha = 0.85;
+  for (const c of list) { const [x, y] = uvz2s(c.u, c.v, c.z); if (x < -200 || x > W + 200 || y < -100 || y > H + 100) continue; isoBox(c.u, c.v, c.z, c.w, c.h, c.d, col); }
+  ctx.globalAlpha = 1;
 }
 
 // ---------- map view ----------
@@ -516,15 +587,14 @@ function renderTitleBg(t) {
   const a = 0.3 + t * 0.004, r = s.R + 260000;
   const saved = G;
   if (!G) { G = { sys: 'veyra', ship: { x: 0, y: 0, vx: 0, vy: 0 }, flags: {}, upg: {} }; }
-  const cam = { x: r * Math.cos(a), y: r * Math.sin(a), psi: a - PI / 2 - 0.0, scale: 1000 };
-  CAM = { x: cam.x, y: cam.y - 0, psi: cam.psi, scale: cam.scale, cx: W / 2, cy: H * 0.2 };
+  CAM = { x: r * Math.cos(a), y: r * Math.sin(a), psi: a - PI / 2, scale: 1500, cx: W * 0.42, cy: H * 0.32 };
   ctx.fillStyle = '#02010a'; ctx.fillRect(0, 0, W, H);
   for (const st of STARS) { ctx.fillStyle = st.c; ctx.globalAlpha = 0.3 + st.b * 0.7; ctx.fillRect(Math.floor((st.u + 1) / 2 * W + t * 0.5 * st.b) % W, Math.floor((st.v + 1) / 2 * H), 1, 1); }
   ctx.globalAlpha = 1;
-  drawPlanet(s);
-  drawStructure(ctx, W * 0.72, H * 0.3, 'ring', t, 0, 1.4);
-  const spr = sprite('wren', HULL_PAL.wren);
-  drawSprite(spr, W * 0.3 + Math.sin(t * 0.3) * 8, H * 0.42 + Math.sin(t * 0.7) * 3, 0.15, 2);
-  ctx.fillStyle = '#d68cff'; ctx.fillRect(Math.round(W * 0.3 + Math.sin(t * 0.3) * 8 - 20), Math.round(H * 0.42 + Math.sin(t * 0.7) * 3 + 2), 3, 2);
+  CAM.psi = a * 0.2; drawGlobe(s);
+  drawStructIso(W * 0.8, H * 0.2, 'ring', t, 1.3);
+  const sx = W * 0.24 + Math.sin(t * 0.3) * 8, sy = H * 0.66 + Math.sin(t * 0.7) * 3;
+  CAM.psi = 0; drawShipIso('wren', HULL_PAL.wren, sx, sy, 0.15, 2.2);
+  decal(sx, sy, 0.15, 2.2); ctx.fillStyle = '#d68cff'; ctx.fillRect(-14, -1, 4, 2); resetT();
   G = saved;
 }
