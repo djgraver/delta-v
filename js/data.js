@@ -1,6 +1,6 @@
 'use strict';
 // ---------- static game data ----------
-const VERSION = 'v3';
+const VERSION = 'v4';
 
 const FACTIONS = {
   concord: { name: 'Concord Authority', short: 'Concord', col: '#6fb7ff' },
@@ -25,10 +25,11 @@ const COMMS = [
 const COMM = Object.fromEntries(COMMS.map(c => [c.id, c]));
 
 // Planet systems and deep-space warp locations.
-// Station orbits are clockwise (prograde = moving right on the flight view).
+// Each planet has one orbital plane (inc, lan). Spaceports sit on its ground track, so a launch
+// along the track puts you straight into the stations' plane. Elsewhere you can fly anywhere.
 const SYSTEMS = {
   veyra: {
-    id: 'veyra', name: 'Veyra', kind: 'planet', faction: 'concord', danger: 0.12,
+    id: 'veyra', name: 'Veyra', kind: 'planet', plane: { inc: 0.32, lan: 0.4 }, faction: 'concord', danger: 0.12,
     R: 1000e3, g: 9.8, atmTop: 70e3, atmH: 7000, rho0: 1.2, tAmp: 2200, tBias: -300, sea: true,
     col: { sky: '#5d9fe0', haze: '#9fd3ff', ground: '#3f7a3a', ground2: '#2c5a2a', rock: '#7a6a58', snow: '#e8f0f5', sea: '#1f4f86', deep: '#152a1a', atm: '#7ec8ff', city: '#ffd27a' },
     desc: 'Temperate homeworld of the Concord. Oceans, green lowlands and a busy sky.',
@@ -43,7 +44,7 @@ const SYSTEMS = {
     ]
   },
   kessan: {
-    id: 'kessan', name: 'Kessan', kind: 'planet', faction: 'combine', danger: 0.3,
+    id: 'kessan', name: 'Kessan', kind: 'planet', plane: { inc: 0.45, lan: 1.9 }, faction: 'combine', danger: 0.3,
     R: 800e3, g: 7.2, atmTop: 50e3, atmH: 5200, rho0: 0.65, tAmp: 1800, tBias: 600, sea: false,
     col: { sky: '#d89a6a', haze: '#f2c79a', ground: '#c9894f', ground2: '#a86b3a', rock: '#8a4f32', snow: '#f0d8b0', sea: '#c9894f', deep: '#3a2016', atm: '#ffb27a', city: '#ffe9a8' },
     desc: 'Dry red world run by the Meridian Combine. Ore pits, dust storms and money.',
@@ -55,7 +56,7 @@ const SYSTEMS = {
     ]
   },
   thule: {
-    id: 'thule', name: 'Thule', kind: 'planet', faction: 'concord', danger: 0.1,
+    id: 'thule', name: 'Thule', kind: 'planet', plane: { inc: 0.6, lan: 4.0 }, faction: 'concord', danger: 0.1,
     R: 1200e3, g: 10.5, atmTop: 85e3, atmH: 8500, rho0: 1.5, tAmp: 2600, tBias: -200, sea: true,
     col: { sky: '#8fb8d8', haze: '#d8ecff', ground: '#c8dcea', ground2: '#9ab4c8', rock: '#6a7a8a', snow: '#ffffff', sea: '#2a5a7a', deep: '#1a2a3a', atm: '#cfe8ff', city: '#9fe8ff' },
     desc: 'Frozen research world. Heavy gravity, thick air, Concord science labs.',
@@ -67,7 +68,7 @@ const SYSTEMS = {
     ]
   },
   ashfall: {
-    id: 'ashfall', name: 'Ashfall', kind: 'planet', faction: 'clans', danger: 0.55,
+    id: 'ashfall', name: 'Ashfall', kind: 'planet', plane: { inc: 0.38, lan: 2.8 }, faction: 'clans', danger: 0.55,
     R: 700e3, g: 8.4, atmTop: 60e3, atmH: 6000, rho0: 1.0, tAmp: 2400, tBias: 200, sea: true,
     col: { sky: '#7a3a3a', haze: '#c86a4a', ground: '#3a2a2a', ground2: '#2a1a1a', rock: '#5a3a30', snow: '#ff8a3a', sea: '#ff5a1a', deep: '#1a0a0a', atm: '#ff7a5a', city: '#ff9a5a' },
     desc: 'Volcanic, lawless, Clan territory. Lava seas and no questions asked.',
@@ -111,9 +112,10 @@ for (const s of Object.values(SYSTEMS)) {
   for (const l of s.locs) { l.sys = s.id; LOCS[l.id] = l; }
   if (s.kind === 'planet') {
     s.mu = sysMu(s);
+    s.pl = planeBasis(s.plane.inc, s.plane.lan);
     buildTerrain(s);
     for (const l of s.locs) {
-      if (l.type === 'port') l.elev = portElev(s, l);
+      if (l.type === 'port') { l.u = trackPoint(s.pl, l.theta); l.elev = portElev(s, l); }
       else { l.r = s.R + l.alt; l.w = Math.sqrt(s.mu / (l.r * l.r * l.r)); }
     }
   } else s.mu = 0;

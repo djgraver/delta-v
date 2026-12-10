@@ -1,6 +1,6 @@
 'use strict';
 // ---------- input & main loop ----------
-const KEYMAP = { ArrowUp: 'KeyW', ArrowDown: 'KeyS', ArrowLeft: 'KeyA', ArrowRight: 'KeyD' };
+const KEYMAP = { ArrowUp: 'PitchUp', ArrowDown: 'PitchDown', ArrowLeft: 'KeyA', ArrowRight: 'KeyD', KeyI: 'PitchUp', KeyK: 'PitchDown' };
 function flightKey(code, e) {
   const P = G.ship;
   switch (code) {
@@ -14,6 +14,10 @@ function flightKey(code, e) {
     case 'KeyZ': R.sas = R.sas === 'pro' ? null : 'pro'; break;
     case 'KeyX': R.sas = R.sas === 'retro' ? null : 'retro'; break;
     case 'KeyB': R.sas = R.sas === 'radial' ? null : 'radial'; break;
+    case 'KeyU': R.sas = R.sas === 'normal' ? null : 'normal'; break;
+    case 'KeyO': R.sas = R.sas === 'antinormal' ? null : 'antinormal'; break;
+    case 'KeyG': R.sas = R.sas === 'guide' ? null : 'guide'; if (R.sas) msg('Following the flight guide. You still control thrust.', 'dim'); break;
+    case 'KeyP': showGalaxy(); break;
     case 'KeyV': R.sas = R.sas === 'target' ? null : 'target'; break;
     case 'KeyC': if (R.map) { R.cam.mapX = 0; R.cam.mapY = 0; mapFit(); } else R.sas = R.sas === 'antirel' ? null : 'antirel'; break;
     case 'KeyN': R.sas = null; R.auto = null; break;
@@ -25,7 +29,6 @@ function flightKey(code, e) {
     case 'Minus': if (R.map) R.cam.mapScale *= 1.4; else R.cam.zoomMul = clamp(R.cam.zoomMul * 1.5, 0.25, 40); break;
     case 'Equal': if (R.map) R.cam.mapScale /= 1.4; else R.cam.zoomMul = clamp(R.cam.zoomMul / 1.5, 0.25, 40); break;
     case 'KeyJ': openWarp(); break;
-    case 'KeyG': showGalaxy(); break;
     case 'Tab': showLog(); break;
     case 'KeyH': showHelp(); break;
     case 'Escape': showPause(); break;
@@ -79,7 +82,7 @@ function frame(ts) {
   try { tick(dt); } catch (e) { console.error(e); }
   requestAnimationFrame(frame);
 }
-function camFor() { return { x: G.ship.x, y: G.ship.y, psi: R.cam.psi, scale: R.cam.scale }; }
+function camFor() { return { p: P3(G.ship), scale: R.cam.scale }; }
 function tick(dt) {
   if (AU.ctx) AU.music(dt, R.hostNear && R.mode === 'flight' ? 'combat' : 'calm');
   switch (R.mode) {
@@ -105,6 +108,7 @@ function tick(dt) {
       if (G) { updateCamera(0.5); if (R.map && R.mode === 'menu') renderMap(); else renderFlight(camFor()); }
       else renderTitleBg(R.t);
   }
+  if (G && (R.mode === 'flight' || R.mode === 'dead')) drawGauges();
   R.hudT -= dt;
   if (R.hudT <= 0 && G) { updateHUD(); R.hudT = 0.1; }
   if (G) hintTick(dt);
@@ -113,7 +117,7 @@ function tick(dt) {
 function setupTouch() {
   if (!('ontouchstart' in window) && !(navigator.maxTouchPoints > 0)) return;
   const pad = document.createElement('div'); pad.id = 'touch';
-  const btn = [['KeyA', '\u21BA', 'l1'], ['KeyD', '\u21BB', 'l2'], ['KeyW', 'THR', 'r1'], ['KeyS', 'REV', 'r4'], ['Space', 'FIRE', 'r2'], ['KeyL', 'L', 'r3'],
+  const btn = [['KeyA', '\u25C0', 'l1'], ['KeyD', '\u25B6', 'l2'], ['PitchUp', '\u25B2', 'l3'], ['PitchDown', '\u25BC', 'l4'], ['KeyG', 'GUIDE', 't9'], ['KeyW', 'THR', 'r1'], ['KeyS', 'REV', 'r4'], ['Space', 'FIRE', 'r2'], ['KeyL', 'L', 'r3'],
     ['KeyM', 'MAP', 't1'], ['KeyT', 'TGT', 't2'], ['KeyZ', 'PRO', 't3'], ['KeyX', 'RET', 't4'], ['KeyC', 'KILL', 't5'], ['Comma', '\u00AB', 't6'], ['Period', '\u00BB', 't7'], ['Escape', '\u2630', 't8']];
   for (const [k, label, pos] of btn) {
     const b = document.createElement('button'); b.textContent = label; b.className = 'tb ' + pos;

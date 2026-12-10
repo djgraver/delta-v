@@ -85,40 +85,65 @@ function rhoAt(sys, alt) {
   if (sys.kind !== 'planet' || alt > sys.atmTop) return 0;
   return sys.rho0 * Math.exp(-Math.max(alt, 0) / sys.atmH);
 }
-const TERRAIN_FREQ = [3, 7, 13, 29, 61, 127, 251, 509, 1021, 2039, 4093, 8191, 16381, 32749, 65521, 131071];
+// Terrain on the sphere: sums of plane waves in random directions (smooth, wraps the whole globe).
 function buildTerrain(sys) {
-  const r = mkRng(hashStr(sys.id + 'terrain'));
-  sys._tf = TERRAIN_FREQ.map((f, i) => ({ f, ph: r() * TAU, amp: Math.pow(0.56, i) * (i > 9 ? 1.6 : 1), ridge: i >= 3 && i <= 7 }));
+  const r = mkRng(hashStr(sys.id + 'terrain3'));
+  sys._tf = [];
+  for (let i = 0; i < 14; i++) {
+    const f = 3 * Math.pow(2.07, i);
+    for (let k = 0; k < 3; k++) {
+      const d = vnorm([r() * 2 - 1, r() * 2 - 1, r() * 2 - 1]);
+      sys._tf.push({ d0: d[0], d1: d[1], d2: d[2], f, ph: r() * TAU, amp: Math.pow(0.56, i) * (i > 9 ? 1.6 : 1) * 0.62, ridge: i >= 3 && i <= 7 });
+    }
+  }
   sys._ports = sys.locs.filter(l => l.type === 'port');
 }
-function terrainRaw(sys, th) {
+// n: unit vector from the planet centre. maxOct limits detail (cheap far views).
+function terrainRaw(sys, n, maxOct) {
+  const tf = sys._tf, N = maxOct ? Math.min(tf.length, maxOct * 3) : tf.length;
   let h = 0;
-  const tf = sys._tf;
-  for (let i = 0; i < tf.length; i++) {
+  for (let i = 0; i < N; i++) {
     const o = tf[i];
-    let s = Math.sin(o.f * th + o.ph);
+    let s = Math.sin(o.f * (n[0] * o.d0 + n[1] * o.d1 + n[2] * o.d2) + o.ph);
     if (o.ridge) s = 1 - 2 * Math.abs(s);
     h += s * o.amp;
   }
   return h * sys.tAmp * 0.55 + sys.tBias;
 }
-function terrainH(sys, th) {
+function terrainH(sys, n, maxOct) {
   if (!sys._tf) buildTerrain(sys);
-  let h = terrainRaw(sys, th);
+  let h = terrainRaw(sys, n, maxOct);
   if (sys.sea && h < 0) h = 0;
-  // flatten around spaceports
-  for (const p of sys._ports) {
-    const d = Math.abs(wrapAng(th - p.theta)) * sys.R;
-    if (d < 6000) {
-      const k = smooth((d - 1200) / 4800);
-      h = lerp(p.elev, h, k);
-    }
+  for (const p of sys._ports) { // flatten around spaceports
+    if (!p.u) continue;
+    const dx = n[0] - p.u[0], dy = n[1] - p.u[1], dz = n[2] - p.u[2];
+    const d = Math.sqrt(dx * dx + dy * dy + dz * dz) * sys.R;
+    if (d < 6000) h = lerp(p.elev, h, smooth((d - 1200) / 4800));
   }
   return h;
 }
 function portElev(sys, port) {
   if (!sys._tf) buildTerrain(sys);
-  let h = terrainRaw(sys, port.theta);
+  let h = terrainRaw(sys, port.u);
   if (sys.sea) h = Math.max(h, 0);
   return Math.max(h, 40);
 }
+// ---------- 3D orbits: 2D elements in the orbit plane plus a basis ----------
+function orbit3(p, v, mu) {
+  const r = vlen(p), e1 = vmul(p, 1 / r), h = vcross(p, v), hl = vlen(h);
+  const n = hl > 1e-3 ? vmul(h, 1 / hl) : vperp(e1);
+  const e2 = vcross(n, e1);
+  const el = orbitElements(r, 0, vdot(v, e1), vdot(v, e2), mu);
+  el.e1 = e1; el.e2 = e2; el.n = n; el.inc = Math.acos(clamp(n[2], -1, 1));
+  return el;
+}
+function el2w(el, x, y) { return [el.e1[0] * x + el.e2[0] * y, el.e1[1] * x + el.e2[1] * y, el.e1[2] * x + el.e2[2] * y]; }
+function prop3(el, dt) { const s = propagateEl(el, dt); return { p: el2w(el, s.x, s.y), v: el2w(el, s.vx, s.vy) }; }
+function orbitPos3(el, nu) { const [x, y, r] = posOnOrbit(el, nu); return [el2w(el, x, y), r]; }
+// the system's orbital plane: all stations, gates and spaceports lie on its great circle
+function planeBasis(inc, lan) {
+  const e1 = [Math.cos(lan), Math.sin(lan), 0], e2 = [-Math.cos(inc) * Math.sin(lan), Math.cos(inc) * Math.cos(lan), Math.sin(inc)];
+  return { e1, e2, n: vcross(e1, e2) };
+}
+function trackPoint(pl, th) { return vadd(vmul(pl.e1, Math.cos(th)), vmul(pl.e2, Math.sin(th))); }
+function trackDir(pl, th) { return vadd(vmul(pl.e1, -Math.sin(th)), vmul(pl.e2, Math.cos(th))); }

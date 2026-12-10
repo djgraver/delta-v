@@ -1,12 +1,12 @@
 'use strict';
 // ---------- HUD, dialogue, menus, stations ----------
 const HINTS = [
-  { id: 'launch', cond: () => G.stage === 1 && G.ship.grounded && G.sys === 'veyra', text: 'Hold <b>W</b> to fire the atmospheric jets and climb. <b>A</b>/<b>D</b> rotate. Climb straight up to about 8 km, then lean right (east) to build speed.' },
+  { id: 'launch', cond: () => G.stage === 1 && G.ship.grounded && G.sys === 'veyra', text: 'Hold <b>W</b> to fire the jets and climb. <b>A</b>/<b>D</b> turn, <b>↑</b>/<b>↓</b> raise and lower the nose. The dash lights show when to thrust and which way to turn. Press <b>G</b> and the ship follows the guide for you.' },
   { id: 'pulse', cond: () => R.eng.mode === 'pulse' && !G.ship.grounded && altitude() > 6000, text: 'Pulse thrusters engaged: strong in thin air, thirsty for fuel. Tip toward the horizon. Orbit is about sideways speed, not height. Watch the HSPD readout.' },
   { id: 'space', cond: () => R.eng.mode === 'space' && !G.ship.grounded, text: 'Space drive online. Press <b>M</b> for the orbit map. Hold <b>Z</b> to point prograde and burn until <b>Pe</b> (periapsis) is above 75 km.' },
   { id: 'warp', cond: () => G.stage >= 2 && R.el && R.el.pe - curSys().R > (curSys().atmTop || 0) && R.mode === 'flight', text: 'Stable orbit. <b>.</b> and <b>,</b> change time warp. Warp is limited in atmosphere, while thrusting and near enemies.' },
   { id: 'xfer', cond: () => R.xfer && R.mode === 'flight', text: 'The target panel shows a <b>transfer window</b>. Warp until the countdown is near zero, hold <b>Z</b> (prograde) and burn the shown Δv. On the map, the orange marker shows your closest approach.' },
-  { id: 'approach', cond: () => { const T = targetState(); return T && T.loc && T.loc.type !== 'port' && Math.hypot(T.x - G.ship.x, T.y - G.ship.y) < 25000; }, text: 'Closing in. Hold <b>C</b> to face against your relative velocity and burn it away. <b>V</b> points at the target. Approach slowly. Within range, press <b>L</b> to dock.' },
+  { id: 'approach', cond: () => { const T = targetState(); return T && T.loc && T.loc.type !== 'port' && dist3(T, G.ship) < 25000; }, text: 'Closing in. Hold <b>C</b> to face against your relative velocity and burn it away. <b>V</b> points at the target. Approach slowly. Within range, press <b>L</b> to dock.' },
   { id: 'heat', cond: () => G.ship.heat > 0.45, text: 'Reentry heat! Descend more shallowly, or burn retrograde (<b>X</b>) higher up to bleed speed before the thick air.' },
   { id: 'land', cond: () => !G.ship.grounded && curSys().kind === 'planet' && altitude() < 6000 && R.wasHigh && R.near && R.near.l.type === 'port', text: 'Landing: jets hold you up in thick air. Kill your sideways speed over the pad, touch down under 14 m/s, upright, then press <b>L</b>.' },
   { id: 'combat', cond: () => R.hostNear, text: 'Combat! <b>Space</b> fires (guns lean toward your target). <b>R</b> targets the nearest hostile, <b>Q</b>/<b>E</b> strafe. Shields recharge if you avoid hits for a few seconds.' },
@@ -59,15 +59,16 @@ function updateHUD() {
     `<div class="row"><span>CREDITS</span><span class="warn">${fmtCr(G.credits)}</span></div>`;
   let r = `<div class="lbl">${esc(s.name.toUpperCase())} • ${fmtClock(G.time)}</div>`;
   if (s.kind === 'planet') {
-    const rad = Math.hypot(P.x, P.y), ux = P.x / rad, uy = P.y / rad;
-    const vr = P.vx * ux + P.vy * uy, vt = -(-P.vx * uy + P.vy * ux);
-    const th = Math.atan2(P.y, P.x);
-    const agl = rad - s.R - terrainH(s, th) - 4;
+    const p = P3(P), v = V3(P), rad = vlen(p), up = vmul(p, 1 / rad);
+    const vr = vdot(v, up), vt = vlen(vmad(v, up, -vr));
+    const agl = radarAlt();
     r += `<div class="row"><span>ALT</span><span>${fmtDist(rad - s.R)}</span></div>`;
     if (agl < 20000) r += `<div class="row"><span>RADAR ALT</span><span>${fmtDist(Math.max(0, agl))}</span></div>`;
-    r += `<div class="row"><span>SPEED</span><span>${fmtSpd(Math.hypot(P.vx, P.vy))}</span></div>`;
+    r += `<div class="row"><span>SPEED</span><span>${fmtSpd(vlen(v))}</span></div>`;
     r += `<div class="row"><span>V.SPD</span><span class="${vr < -20 && agl < 3000 ? 'bad' : ''}">${fmtSpd(vr)}</span></div>`;
     r += `<div class="row"><span>H.SPD</span><span>${fmtSpd(vt)}</span></div>`;
+    const lat = Math.asin(clamp(up[2], -1, 1)) * 180 / PI, lon = Math.atan2(up[1], up[0]) * 180 / PI;
+    r += `<div class="row"><span>LAT LON</span><span>${Math.abs(lat).toFixed(1)}°${lat >= 0 ? 'N' : 'S'} ${Math.abs(lon).toFixed(1)}°${lon >= 0 ? 'E' : 'W'}</span></div>`;
     const atm = rad - s.R < s.atmTop;
     r += `<div class="row"><span>AIR</span><span>${atm ? (rhoAt(s, rad - s.R) / 1.2 * 100).toFixed(rhoAt(s, rad - s.R) < 0.012 ? 3 : 1) + '%' : 'vacuum'}</span></div>`;
     if (R.el && !P.grounded && !R.el.degenerate) {
@@ -78,16 +79,17 @@ function updateHUD() {
         r += `<div class="row"><span>T-Ap</span><span>${fmtTime(timeToNu(el, PI))}</span></div>`;
         r += `<div class="row"><span>PERIOD</span><span>${fmtTime(el.period)}</span></div>`;
       }
-      if (el.dir > 0) r += `<div class="warn">RETROGRADE ORBIT</div>`;
+      if (el.pe - s.R > 0) r += `<div class="row"><span>TILT</span><span class="${el.relInc > 0.01 ? 'warn' : 'good'}">${(el.relInc * 180 / PI).toFixed(1)}°</span></div>`;
+      if (el.relInc > PI / 2) r += `<div class="warn">RETROGRADE ORBIT</div>`;
     }
   } else {
-    r += `<div class="row"><span>SPEED</span><span>${fmtSpd(Math.hypot(P.vx, P.vy))}</span></div>`;
+    r += `<div class="row"><span>SPEED</span><span>${fmtSpd(vlen(V3(P)))}</span></div>`;
   }
   r += `<div class="row"><span>WARP</span><span class="${R.warpIdx ? 'warn' : ''}">x${WARPS[R.warpIdx]}</span></div>`;
   const T = targetState();
   if (T) {
-    const d = Math.hypot(T.x - P.x, T.y - P.y), rv = Math.hypot(P.vx - T.vx, P.vy - T.vy);
-    const closing = -((T.x - P.x) * (T.vx - P.vx) + (T.y - P.y) * (T.vy - P.vy)) / Math.max(d, 1);
+    const d = dist3(T, P), rv = relv3(P, T);
+    const closing = -vdot(vsub(P3(T), P3(P)), vsub(V3(T), V3(P))) / Math.max(d, 1);
     r += `<div class="lbl" style="margin-top:6px;color:#ffd166">TARGET: ${esc(T.name.toUpperCase())}</div>`;
     r += `<div class="row"><span>DIST</span><span>${fmtDist(d)}</span></div>`;
     r += `<div class="row"><span>REL V</span><span>${fmtSpd(rv)}</span></div>`;
@@ -99,6 +101,7 @@ function updateHUD() {
       r += `<div class="row"><span>XFER BURN</span><span class="${x.wait < 60 ? 'good' : ''}">in ${fmtTime(x.wait)}</span></div>`;
       r += `<div class="row"><span>ΔV</span><span>${x.dv > 0 ? 'prograde' : 'retrograde'} ${fmtSpd(Math.abs(x.dv))}</span></div>`;
     }
+    if (R.plane && R.plane.dir !== 'retro' && R.plane.relInc > 0.0035) r += `<div class="row"><span>PLANE</span><span class="warn">${(R.plane.relInc * 180 / PI).toFixed(1)}° • ${R.plane.dir} ${fmtSpd(R.plane.dv)} in ${fmtTime(R.plane.t)}</span></div>`;
   }
   $('hudR').innerHTML = r;
   // top warnings
@@ -110,12 +113,118 @@ function updateHUD() {
   if (P.hp < S.maxHp * 0.25) w.push('<span class="bad">HULL CRITICAL</span>');
   if (R.warpIdx) w.push('TIME WARP x' + WARPS[R.warpIdx]);
   $('hudTop').innerHTML = w.join('<br>');
+  // guidance lamps and cue
+  const gd = R.guide || { lamps: {}, cue: '' }, L = gd.lamps;
+  const lamp = (on, txt, cls) => `<span class="${on ? cls : ''}">${txt}</span>`;
+  const fa = R.eng.avail || {};
+  const engL = m => `<span class="${R.eng.mode === m ? (fa[m] > 0.05 ? 'g' : 'r blink') : fa[m] > 0.5 ? 'dimg' : ''}">${m.toUpperCase()}</span>`;
+  $('lamps').innerHTML = engL('jet') + engL('pulse') + engL('space') +
+    lamp(L.thr, 'THRUST', 'g blink') + lamp(L.cut, 'CUT', 'a') + lamp(L.brake, 'BRAKE', 'r blink') + lamp(L.burn, 'BURN', 'c blink') +
+    lamp(L.left, '◀ TURN', 'c') + lamp(L.right, 'TURN ▶', 'c') + lamp(L.pitchUp, '▲ NOSE', 'c') + lamp(L.pitchDn, 'NOSE ▼', 'c') +
+    lamp(L.warp, 'WARP OK', 'dimg') + lamp(L.dock, 'DOCK', 'g blink') + lamp(R.sas === 'guide', 'GUIDE [G]', 'g') +
+    (L.swap ? `<span class="a blink">USE ${L.swap.toUpperCase()}</span>` : '');
+  $('cue').textContent = gd.cue || '';
   // prompt
   const pr = $('prompt');
   if (R.prompt) { pr.textContent = R.prompt.text; pr.classList.remove('hidden'); } else pr.classList.add('hidden');
   // objective
   const st = MAIN[G.stage];
   $('obj').innerHTML = `<b>${esc((st ? st.title : '').toUpperCase())}</b>${esc(st ? st.obj : '')}` + (G.missions.length ? `<div class="dim" style="margin-top:4px">${G.missions.length} job${G.missions.length > 1 ? 's' : ''} active • Tab for log</div>` : '');
+}
+
+// ---------- dashboard gauges (pixel canvas, 300x64, scaled up by CSS) ----------
+const GCV = $('gauge'), gx = GCV.getContext('2d');
+gx.imageSmoothingEnabled = false;
+function gtxt(s, x, y, col, al) { gx.font = '8px Silkscreen, monospace'; gx.textBaseline = 'top'; gx.textAlign = al || 'center'; gx.fillStyle = col || '#a89cc0'; gx.fillText(s, Math.round(x), Math.round(y)); }
+function gpx(x, y, c) { gx.fillStyle = c; gx.fillRect(Math.round(x), Math.round(y), 1, 1); }
+function gline(x0, y0, x1, y1, c) { const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) | 0; for (let i = 0; i <= n; i++) gpx(x0 + (x1 - x0) * i / (n || 1), y0 + (y1 - y0) * i / (n || 1), c); }
+function gring(cx, cy, r, c) { for (let a = 0; a < TAU; a += 0.5 / r) gpx(cx + Math.cos(a) * r, cy + Math.sin(a) * r, c); }
+// a round dial: value k in 0..1 sweeps 270 degrees
+function dial(cx, cy, r, k, label, val, col, ticks, red) {
+  gx.fillStyle = '#0a0612'; gx.beginPath(); gx.arc(cx, cy, r, 0, TAU); gx.fill();
+  gring(cx, cy, r, '#4a3e6a');
+  const a0 = PI * 0.75, span = PI * 1.5;
+  for (let i = 0; i <= (ticks || 10); i++) { const a = a0 + span * i / (ticks || 10), c = red && i / (ticks || 10) >= red ? '#ff4f6d' : '#8a7cb0'; gline(cx + Math.cos(a) * (r - 3), cy + Math.sin(a) * (r - 3), cx + Math.cos(a) * (r - 1), cy + Math.sin(a) * (r - 1), c); }
+  const a = a0 + span * clamp(k, 0, 1);
+  gline(cx, cy, cx + Math.cos(a) * (r - 4), cy + Math.sin(a) * (r - 4), col || '#ffd166');
+  gpx(cx, cy, '#fff');
+  gtxt(label, cx, cy + 4, '#6c5a9e');
+  gtxt(val.replace(' ', ''), cx, cy + r + 2, col || '#efe6d8');
+}
+function vbar(x, y, w, h, k, col, label) {
+  gx.fillStyle = '#0a0612'; gx.fillRect(x, y, w, h);
+  gx.fillStyle = '#4a3e6a'; gx.fillRect(x - 1, y - 1, w + 2, 1); gx.fillRect(x - 1, y + h, w + 2, 1); gx.fillRect(x - 1, y, 1, h); gx.fillRect(x + w, y, 1, h);
+  const f = Math.round(h * clamp(k, 0, 1)); gx.fillStyle = col; gx.fillRect(x, y + h - f, w, f);
+  gtxt(label, x + w / 2, y + h + 2, '#6c5a9e');
+}
+const logK = (v, lo, hi) => clamp(Math.log(Math.max(v, lo) / lo) / Math.log(hi / lo), 0, 1);
+function drawGauges() {
+  if (!G || (R.mode !== 'flight' && R.mode !== 'dead')) return;
+  const P = G.ship, s = curSys(), S = stats();
+  gx.clearRect(0, 0, 320, 64);
+  const planet = s.kind === 'planet';
+  const p = P3(P), v = V3(P), up = upAt(p), vr = vdot(v, up), vh = vlen(vmad(v, up, -vr));
+  // attitude indicator
+  const ax = 30, ay = 30, ar = 26;
+  gx.save(); gx.beginPath(); gx.arc(ax, ay, ar, 0, TAU); gx.clip();
+  const py = ay + P.pitch / (PI / 2) * ar * 0.9;
+  gx.fillStyle = planet ? '#2f5f9a' : '#1a1430'; gx.fillRect(ax - ar, ay - ar, ar * 2, py - (ay - ar));
+  gx.fillStyle = planet ? '#5a4128' : '#0d0a18'; gx.fillRect(ax - ar, py, ar * 2, ay + ar - py);
+  gline(ax - ar, py, ax + ar, py, '#efe6d8');
+  for (const d of [-60, -30, 30, 60]) { const yy = py - d / 90 * ar * 0.9; gline(ax - 6, yy, ax + 6, yy, '#c8bce0'); }
+  if (R.guide && R.guide.dir) { const gp = Math.asin(clamp(vdot(R.guide.dir, up), -1, 1)); const yy = ay + (P.pitch - gp) / (PI / 2) * ar * 0.9; gline(ax - 10, yy, ax - 4, yy, '#7fe0ff'); gline(ax + 4, yy, ax + 10, yy, '#7fe0ff'); }
+  gx.restore();
+  gring(ax, ay, ar, '#6c5a9e');
+  gline(ax - 9, ay, ax - 3, ay, '#ffd166'); gline(ax + 3, ay, ax + 9, ay, '#ffd166'); gpx(ax, ay, '#ffd166');
+  gtxt('PITCH ' + Math.round(P.pitch * 180 / PI) + '°', ax, 57, '#efe6d8');
+  // compass tape
+  const tx = 62, tw = 92, tyy = 4;
+  gx.fillStyle = '#0a0612'; gx.fillRect(tx, tyy, tw, 14);
+  const hdg = planet ? headingDeg(P) : (Math.atan2(P.hd[1], P.hd[0]) * 180 / PI + 360) % 360;
+  for (let d = -60; d <= 60; d += 5) {
+    const deg = Math.round(hdg / 5) * 5 + d, x = tx + tw / 2 + (deg - hdg) * 0.75;
+    if (x < tx + 1 || x > tx + tw - 2) continue;
+    const dd = ((deg % 360) + 360) % 360;
+    gpx(x, tyy + 12, '#6c5a9e'); if (dd % 15 === 0) gpx(x, tyy + 11, '#6c5a9e');
+    if (dd % 45 === 0) gtxt(compass(dd), x, tyy + 2, dd % 90 === 0 ? '#efe6d8' : '#a89cc0');
+  }
+  const bug = (dir, col) => {
+    if (!dir) return;
+    const h = vmad(dir, up, -vdot(dir, up)); if (vlen(h) < 1e-4) return;
+    const b = planet ? (Math.atan2(vdot(h, eastAt(up)), vdot(h, northAt(up))) * 180 / PI + 360) % 360 : (Math.atan2(h[1], h[0]) * 180 / PI + 360) % 360;
+    const dd = ((b - hdg + 540) % 360) - 180, x = tx + tw / 2 + clamp(dd * 0.75, -tw / 2 + 2, tw / 2 - 3);
+    gx.fillStyle = col; gx.fillRect(Math.round(x) - 1, tyy + 13, 3, 2);
+  };
+  const T = targetState();
+  if (T) bug(vsub(P3(T), p), '#ffd166');
+  if (R.guide && R.guide.dir) bug(R.guide.dir, '#7fe0ff');
+  gx.fillStyle = '#ff6b4a'; gx.fillRect(tx + tw / 2, tyy, 1, 14);
+  gtxt('HDG ' + String(Math.round(hdg)).padStart(3, '0'), tx + tw / 2, tyy + 17, '#efe6d8');
+  // engine availability strip
+  const f = R.eng.avail || { jet: 0, pulse: 0, space: 0 };
+  ['jet', 'pulse', 'space'].forEach((m, i) => {
+    const x = tx + i * 31, y = 34, on = R.eng.mode === m, a = f[m];
+    gx.fillStyle = on ? (a > 0.05 ? '#7fe0a8' : '#ff4f6d') : a > 0.5 ? '#1f4a30' : a > 0.05 ? '#4a3a10' : '#2a0c14';
+    gx.fillRect(x, y, 29, 9);
+    gtxt(m.toUpperCase(), x + 14.5, y + 1, on ? '#08140c' : a > 0.5 ? '#7fe0a8' : a > 0.05 ? '#ffd166' : '#ff4f6d');
+    gx.fillStyle = '#0a0612'; gx.fillRect(x, y + 11, 29, 3); gx.fillStyle = a > 0.5 ? '#7fe0a8' : '#ffd166'; gx.fillRect(x, y + 11, Math.round(29 * a), 3);
+  });
+  gtxt(R.eng.force ? 'FORCED (0 = AUTO)' : 'AUTO DRIVE', tx + tw / 2, 51, R.eng.force ? '#ffd166' : '#6c5a9e');
+  // dials
+  if (planet) {
+    const alt = vlen(p) - s.R;
+    dial(182, 26, 19, logK(alt, 100, 5e6), 'ALT', fmtDist(alt), alt < s.atmTop ? '#9fd3ff' : '#efe6d8', 8);
+    const safe = 14, dk = 0.5 + clamp(vr / 300, -0.5, 0.5);
+    dial(232, 26, 19, dk, 'V/S', fmtSpd(vr), vr < -safe && radarAlt() < 3000 ? '#ff4f6d' : '#efe6d8', 10);
+    dial(282, 26, 19, logK(vh + 1, 10, 12000), 'SPD', fmtSpd(vlen(v)), '#efe6d8', 8);
+  } else {
+    dial(182, 26, 19, logK(vlen(v) + 1, 5, 5000), 'SPD', fmtSpd(vlen(v)), '#efe6d8', 8);
+    const d = T ? dist3(T, P) : 0;
+    dial(232, 26, 19, T ? 1 - logK(d, 100, 1e6) : 0, 'RNG', T ? fmtDist(d) : '--', '#ffd166', 8);
+    dial(282, 26, 19, T ? clamp(relv3(P, T) / 300, 0, 1) : 0, 'REL V', T ? fmtSpd(relv3(P, T)) : '--', '#ff7aff', 8);
+  }
+  vbar(306, 6, 4, 46, R.eng.level || 0, '#ff9a3a', 'T');
+  vbar(313, 6, 4, 46, P.fuel / S.fuelMax, P.fuel < S.fuelMax * 0.15 ? '#ff4f6d' : '#ffd166', 'F');
 }
 
 // ---------- generic screens ----------
@@ -451,7 +560,7 @@ function service(k) {
 // ---------- gate, warp, galaxy ----------
 function galaxySVG(highlight) {
   const W0 = 600, H0 = 300, pos = id => [GAL_POS[id][0] * W0, GAL_POS[id][1] * H0];
-  let h = `<svg viewBox="0 0 ${W0} ${H0}" style="width:100%;max-height:300px;background:#05030c;border:2px solid #3e305e;display:block;margin-bottom:10px" font-family="Press Start 2P, monospace">`;
+  let h = `<svg viewBox="0 0 ${W0} ${H0}" style="width:100%;max-height:300px;background:#05030c;border:2px solid #3e305e;display:block;margin-bottom:10px" font-family="Silkscreen, monospace">`;
   const seen = new Set();
   for (const s of Object.values(SYSTEMS)) {
     const g = s.locs.find(l => l.type === 'gate'); if (!g) continue;
@@ -521,12 +630,12 @@ function showLog() {
   openScreen(winHTML('Pilot log', body));
 }
 function showHelp() {
-  const K = [['W / ↑', 'Thrust'], ['S / ↓', 'Reverse thrust'], ['A D / ← →', 'Rotate'], ['Q E', 'Strafe (RCS)'], ['Shift', 'Fine control (hold)'], ['1 2 3', 'Force jets / pulse / space drive'], ['0', 'Automatic drive selection'],
-  ['Z', 'Hold prograde'], ['X', 'Hold retrograde'], ['B', 'Hold radial up'], ['V', 'Point at target'], ['C', 'Kill relative velocity'], ['N', 'SAS off'],
+  const K = [['W', 'Thrust'], ['S', 'Reverse thrust'], ['A D / ← →', 'Turn left / right'], ['↑ ↓ / I K', 'Nose up / down'], ['Q E', 'Strafe (RCS)'], ['Shift', 'Fine control (hold)'], ['1 2 3', 'Force jets / pulse / space drive'], ['0', 'Automatic drive selection'],
+  ['Z', 'Hold prograde'], ['X', 'Hold retrograde'], ['B', 'Hold radial up'], ['U O', 'Hold orbit normal / antinormal'], ['G', 'Follow the flight guide'], ['V', 'Point at target'], ['C', 'Kill relative velocity'], ['N', 'SAS off'],
   ['Space', 'Fire guns'], ['F', 'Fire missile'], ['T', 'Cycle targets'], ['R', 'Target nearest hostile'], ['Y', 'Target story objective'],
-  ['L', 'Land / dock / activate gate'], ['M', 'Orbit map'], ['G', 'Galaxy map'], ['J', 'Warp drive'], ['. ,', 'Time warp up / down'], ['- = / wheel', 'Zoom'], ['Tab', 'Pilot log'], ['H', 'This help'], ['Esc', 'Pause menu']];
+  ['L', 'Land / dock / activate gate'], ['M', 'Orbit map'], ['P', 'Galaxy map'], ['J', 'Warp drive'], ['. ,', 'Time warp up / down'], ['- = / wheel', 'Zoom'], ['Tab', 'Pilot log'], ['H', 'This help'], ['Esc', 'Pause menu']];
   const body = `<div class="keys">${K.map(([k, v]) => `<div><kbd>${esc(k)}</kbd><span>${esc(v)}</span></div>`).join('')}</div>
-  <h3 style="margin-top:14px">Flying in three layers of sky</h3><div>Jets breathe air and lift you off the ground. Pulse thrusters bite the thin upper air. The space drive only works in vacuum. On AUTO the ship picks the best drive.<br>Orbit = going sideways fast enough to keep missing the planet. Burn prograde at the low point (Pe) to raise the high point (Ap), and the other way round. To catch a station, follow the transfer countdown, then kill relative velocity at closest approach.</div>`;
+  <h3 style="margin-top:14px">Flying in three layers of sky</h3><div>Jets breathe air and lift you off the ground. Pulse thrusters bite the thin upper air. The space drive only works in vacuum. On AUTO the ship picks the best drive. The dash lights tell you which drive works, when to thrust, and which way to turn: the cyan diamond is where the guide wants your nose, and <b>G</b> steers there for you.<br>You fly in full 3D around a round planet. Every spaceport sits under the stations' orbital plane, so launching along the guide's heading puts you in the right plane.<br>Orbit = going sideways fast enough to keep missing the planet. Burn prograde at the low point (Pe) to raise the high point (Ap), and the other way round. To catch a station, follow the transfer countdown, then kill relative velocity at closest approach.</div>`;
   openScreen(winHTML('Controls', body));
 }
 
@@ -589,6 +698,11 @@ function loadData(d) {
   // migrations / defaults
   G.hints = G.hints || {}; G.side = G.side || {}; G.flags = G.flags || {}; G.warps = G.warps || []; G.boards = G.boards || {}; G.mid = G.mid || 1000;
   for (const u of UPGRADES) if (G.upg[u.id] === undefined) G.upg[u.id] = 0;
+  if (!G.ship.hd) { // saves from the flat (v1-v3) game: put the ship back at its last dock
+    Object.assign(G.ship, { z: 0, vz: 0, hd: [1, 0, 0], pitch: 0, pr: 0, yr: 0 });
+    if (!G.docked) G.docked = G.lastDock || 'halden';
+    G.sys = LOCS[G.docked].sys;
+  }
   $('title').classList.add('hidden'); closeScreenRaw();
   enterSystem(G.sys);
   R.cam.mapScale = 0; R.map = false;
@@ -614,7 +728,7 @@ function quitTitle() { closeScreenRaw(); R.mode = 'title'; showTitle(); }
 function playerDied() {
   if (R.mode === 'dead') return;
   R.mode = 'dead'; G.ship.hp = 0;
-  explode(G.ship.x, G.ship.y, G.ship.vx, G.ship.vy, 2); AU.play('boom');
+  explode(P3(G.ship), V3(G.ship), 2); AU.play('boom');
   AU.engine(0, 'jet', 0);
   setTimeout(() => {
     const fee = Math.min(G.credits, 500 + Math.round(G.credits * 0.1));

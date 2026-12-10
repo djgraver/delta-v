@@ -49,3 +49,38 @@ function shade(h, f) { return f >= 0 ? mixCol(h, '#ffffff', f) : mixCol(h, '#000
 function deepCopy(o) { return JSON.parse(JSON.stringify(o)); }
 function storeGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
 function storeSet(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } }
+// ---------- 3D vectors (plain arrays) ----------
+const vadd = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const vsub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const vmul = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
+const vmad = (a, b, k) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
+const vdot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const vcross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const vlen = a => Math.hypot(a[0], a[1], a[2]);
+function vnorm(a) { const l = vlen(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }
+function vrot(v, k, ang) { // rotate v about unit axis k (Rodrigues)
+  const c = Math.cos(ang), s = Math.sin(ang), kv = vcross(k, v), d = vdot(k, v) * (1 - c);
+  return [v[0] * c + kv[0] * s + k[0] * d, v[1] * c + kv[1] * s + k[1] * d, v[2] * c + kv[2] * s + k[2] * d];
+}
+function vperp(a) { const t = Math.abs(a[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]; return vnorm(vcross(a, t)); }
+function vangle(a, b) { return Math.acos(clamp(vdot(a, b) / ((vlen(a) * vlen(b)) || 1), -1, 1)); }
+function turnToward(f, d, maxA) { // rotate unit f toward unit d by at most maxA radians
+  const a = vangle(f, d);
+  if (a < 1e-7) return f.slice();
+  if (a <= maxA) return vnorm(d);
+  let ax = vcross(f, d); if (vlen(ax) < 1e-9) ax = vperp(f);
+  return vnorm(vrot(f, vnorm(ax), maxA));
+}
+function rand3() { const z = Math.random() * 2 - 1, a = Math.random() * TAU, r = Math.sqrt(1 - z * z); return [r * Math.cos(a), r * Math.sin(a), z]; }
+function jitter3(d, k) { return vnorm(vmad(d, rand3(), k)); }
+const P3 = e => [e.x, e.y, e.z || 0];
+const V3 = e => [e.vx, e.vy, e.vz || 0];
+function setP(e, p) { e.x = p[0]; e.y = p[1]; e.z = p[2]; }
+function setV(e, v) { e.vx = v[0]; e.vy = v[1]; e.vz = v[2]; }
+function dist3(a, b) { return Math.hypot(a.x - b.x, a.y - b.y, (a.z || 0) - (b.z || 0)); }
+function relv3(a, b) { return Math.hypot(a.vx - b.vx, a.vy - b.vy, (a.vz || 0) - (b.vz || 0)); }
+function unitLL(lat, lon) { const c = Math.cos(lat); return [c * Math.cos(lon), c * Math.sin(lon), Math.sin(lat)]; }
+// local east / north at unit position n (planet frame, north = +z)
+function eastAt(n) { const e = vcross([0, 0, 1], n); return vlen(e) < 1e-6 ? [1, 0, 0] : vnorm(e); }
+function northAt(n) { return vcross(n, eastAt(n)); }
+function compass(deg) { return ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(((deg % 360) + 360) % 360 / 45) % 8]; }
