@@ -19,6 +19,7 @@ button.go:hover:not(:disabled) { background: #ff9354; border-color: #ff9354; }
 h1, h2, h3 { font-family: Saira, sans-serif; font-weight: 600; line-height: 1.15; text-wrap: balance; }
 .num { font-variant-numeric: tabular-nums; }
 .dim { color: var(--dim); }
+.modal .scroll { padding: 3px 5px 3px 0; }
 .scroll { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(236,239,241,.25) transparent; touch-action: pan-y; }
 
 /* boot */
@@ -95,5 +96,5 @@ body:not(.touch) .stick, body:not(.touch) .thr, body:not(.touch) .tb { display: 
   .obj { max-width: 46vw; padding: 7px 11px; left: 8px; top: 8px; } .obj h3 { font-size: 13px; } .obj .goal { font-size: 12px; } .side { right: 8px; top: 8px; } .side button { padding: 5px 8px; font-size: 12px; } .top { top: 8px; width: 44vw; } .top .cue { font-size: 13px; } .top .do { font-size: 12.5px; padding: 6px 10px; } .sas { display: none; } .plan { top: 44px; right: 8px; max-height: calc(100vh - 56px); } .log div { font-size: 12.5px; } .keys { columns: 1; } .modal { padding: 18px 20px; } .hub header { padding: 14px 16px 0; } .hub .body { padding: 12px 16px 18px; } .talk .say { padding: 14px 18px; }
 }
 @media (max-height: 520px) { .title { padding-top: 14px; padding-bottom: 10px; } .title h1 { font-size: 58px; } .title .sub { margin-top: 8px; font-size: 14px; max-width: 27em; } .title nav { gap: 6px; margin-bottom: 6px; } .title nav button { padding: 8px 14px; font-size: 14px; } .title footer { position: absolute; right: 14px; bottom: 8px; } .talk .say p { min-height: 2.6em; } .talk .next { margin-top: 6px; } }
-@media (max-width: 820px) and (orientation: portrait) { .tb { bottom: 258px; } .title nav { margin-bottom: 14px; } .top { top: 96px; width: calc(100vw - 24px); } .toast { top: 150px; } }
+@media (max-width: 820px) and (orientation: portrait) { .title { background: linear-gradient(180deg, rgba(3,6,10,.92), rgba(3,6,10,.8) 24%, rgba(3,6,10,0) 42%, rgba(3,6,10,0) 60%, rgba(3,6,10,.5)); } .tb { bottom: 258px; } .title nav { margin-bottom: 14px; } .top { top: 96px; width: calc(100vw - 24px); } .toast { top: 150px; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }

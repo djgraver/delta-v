@@ -63,15 +63,18 @@
     vec3 rd = vL - uCamL; float full = length(rd); rd /= full; float sw = sceneW(), tmax = full * min(1.0, sw / vW);
     // entry point of the box is recovered from the back face by clipping against a sphere swept along the wake
     vec3 c0 = uWind * uTail * .5; float S = uTail * .5 + uHalf + 3.0; vec3 oc = uCamL - c0; float b = dot(oc, rd), q = b*b - dot(oc,oc) + S*S; if (q < 0.0) discard; q = sqrt(q); float t0 = max(0.0, -b - q), t1 = min(tmax, -b + q); if (t1 <= t0) discard;
-    const int N = 40; float dt = (t1 - t0) / float(N), t = t0 + dt * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))); vec3 c = vec3(0.0);
+    float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))); vec3 c = vec3(0.0);
+    // bow layer: thin, so it gets its own short march through a capsule around the hull
+    { float R = uRad + 2.1, a = max(dot(rd.xz, rd.xz), 1e-5), h = dot(uCamL.xz, rd.xz), e = h * h - a * (dot(uCamL.xz, uCamL.xz) - R * R);
+      if (e > 0.0) { e = sqrt(e); float ry = abs(rd.y) < 1e-4 ? 1e-4 : rd.y, y0 = (-uHalf - R - uCamL.y) / ry, y1 = (uHalf + R - uCamL.y) / ry; float s0 = max(max((-h - e) / a, min(y0, y1)), 0.0), s1 = min(min((-h + e) / a, max(y0, y1)), t1);
+        if (s1 > s0) { const int M = 22; float ds = (s1 - s0) / float(M), s = s0 + ds * ign; for (int i = 0; i < M; i++, s += ds) { vec3 p = uCamL + rd * s, r = p - vec3(0, clamp(p.y, -uHalf, uHalf), 0); float l = length(r), d = l - uRad, ww = dot(r / max(l, .01), -uWind), bow = exp(-pow((d - .55) / .55, 2.0)) * smoothstep(-.25, .75, ww); c += mix(vec3(1.7,.52,.26), vec3(2.6,1.7,1.25), clamp(bow * uI, 0.0, 1.0)) * bow * 1.5 * ds; } } } }
+    const int N = 44; float dt = (t1 - t0) / float(N), t = t0 + dt * ign;
     vec3 ap = vec3(0,1,0) - uWind * uWind.y; float apl = max(length(ap), .02);
     for (int i = 0; i < N; i++, t += dt) {
       vec3 p = uCamL + rd * t; float al = dot(p, uWind); vec3 pp = p - uWind * al; float k = clamp(dot(pp, ap) / (apl * apl), -uHalf, uHalf); float dl = length(pp - ap * k);
-      vec3 ax = vec3(0, clamp(p.y, -uHalf, uHalf), 0); vec3 r = p - ax; float d = length(r) - uRad; float ww = dot(r / max(length(r), .01), -uWind);
       float n = textureLod(tVol, p * .045 - uWind * uT * 1.3, 0.0).g, n2 = textureLod(tVol, p * .13 - uWind * uT * 2.9, 0.0).b;
-      float bow = exp(-pow((d - .55) / .55, 2.0)) * smoothstep(-.25, .75, ww);
       float back = al - k * uWind.y; float wk = smoothstep(-1.0, 6.0, back) * exp(-max(back, 0.0) / (uTail * .30)); float wr = uRad * (.95 + back * .035); float wake = wk * (exp(-pow((dl - wr * .85) / (wr * .38), 2.0)) * .8 + exp(-dl * dl / (wr * wr)) * .35) * smoothstep(.30, .85, n * .7 + n2 * .5);
-      c += (mix(vec3(1.7,.52,.26), vec3(2.6,1.7,1.25), clamp(bow * uI, 0.0, 1.0)) * bow * 1.5 + mix(vec3(1.35,.38,.30), vec3(.75,.28,.85), clamp(back / uTail * 2.0, 0.0, 1.0)) * wake * .55) * dt;
+      c += mix(vec3(1.35,.38,.30), vec3(.75,.28,.85), clamp(back / uTail * 2.0, 0.0, 1.0)) * wake * .55 * dt;
     }
     o = vec4(c * pow(uI, 1.3) * .8, 0.0); }`;
   class Plasma {

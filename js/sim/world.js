@@ -28,7 +28,7 @@
 
   const PORTS = {
     halden: { id: 'halden', name: 'Port Halden', body: veyra, lat: 25.0, lon: 8.06, elev: 14, az: 90, r0: 1900, r1: 6500, blurb: 'Coastal launch complex under the Marr Range. Open ocean to the east.' },
-    ridgeway: { id: 'ridgeway', name: 'Ridgeway Field', body: veyra, lat: 27.2, lon: 47.0, elev: 62, az: 90, r0: 1900, r1: 7000, blurb: 'High desert strip, hot and dusty. 3,700 km downrange of Halden.' },
+    ridgeway: { id: 'ridgeway', name: 'Ridgeway Field', body: veyra, lat: 27.2, lon: 47.0, elev: 62, az: 90, r0: 1900, r1: 7000, blurb: 'Inland grass strip where the wind never drops. 3,700 km downrange of Halden.' },
     saltmere: { id: 'saltmere', name: 'Saltmere', body: veyra, lat: 19.5, lon: 119.0, elev: 26, az: 90, r0: 1900, r1: 6500, blurb: 'Salt-flat port at the foot of a four-kilometre escarpment.' },
     pells: { id: 'pells', name: "Pell's Rest", body: sable, lat: 6.2, lon: 21.5, elev: -900, az: 90, r0: 1500, r1: 6000, blurb: 'Ice miners and hermits on the edge of a lava sea. No air, no second chances.' }
   };
