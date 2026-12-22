@@ -8,8 +8,8 @@
   // masses in kg, thrust in N, Isp in s
   const SHIPS = {
     wren: { id: 'wren', name: 'Wren', cls: 'Light shuttle', dry: 25000, fuel: 38000, mono: 1400, cargo: 8000, seats: 4, len: 24, rad: 2.4, foot: 14.35, nose: 13.28, area: 14, plan: 128, side: 74, air: { T: 990e3, isp: 2900 }, pulse: { T: 1450e3, isp: 1090 }, vac: { T: 300e3, isp: 2000 }, rcs: 6400, gyro: 1, price: 0, desc: 'Light, honest and forgiving. Eight tonnes to orbit if you fly it well.' },
-    ox: { id: 'ox', name: 'Ox', cls: 'Heavy freighter', dry: 47000, fuel: 88000, mono: 3200, cargo: 24000, seats: 2, len: 30, rad: 3.6, foot: 17.75, nose: 16.28, area: 32, plan: 225, side: 130, air: { T: 2180e3, isp: 2700 }, pulse: { T: 3150e3, isp: 1050 }, vac: { T: 620e3, isp: 1950 }, rcs: 11500, gyro: .62, price: 210000, desc: 'Lifts twenty-four tonnes. Turns like a cathedral, and stops like one.' },
-    kestrel: { id: 'kestrel', name: 'Kestrel', cls: 'Fast courier', dry: 21500, fuel: 38000, mono: 1700, cargo: 5000, seats: 2, len: 25, rad: 2.0, foot: 14.95, nose: 13.78, area: 10, plan: 112, side: 60, air: { T: 1020e3, isp: 3000 }, pulse: { T: 1700e3, isp: 1130 }, vac: { T: 460e3, isp: 2150 }, rcs: 8200, gyro: 1.5, price: 380000, desc: 'Too much engine in too little ship. The one with the legs for Sable.' }
+    ox: { id: 'ox', name: 'Ox', cls: 'Heavy freighter', dry: 47000, fuel: 88000, mono: 3200, cargo: 24000, seats: 2, len: 30, rad: 3.6, foot: 17.75, nose: 16.28, area: 32, plan: 225, side: 130, air: { T: 2180e3, isp: 2700 }, pulse: { T: 3150e3, isp: 1050 }, vac: { T: 620e3, isp: 1950 }, rcs: 11500, gyro: .62, price: 120000, desc: 'Lifts twenty-four tonnes. Turns like a cathedral, and stops like one.' },
+    kestrel: { id: 'kestrel', name: 'Kestrel', cls: 'Fast courier', dry: 21500, fuel: 38000, mono: 1700, cargo: 5000, seats: 2, len: 25, rad: 2.0, foot: 14.95, nose: 13.78, area: 10, plan: 112, side: 60, air: { T: 1020e3, isp: 3000 }, pulse: { T: 1700e3, isp: 1130 }, vac: { T: 460e3, isp: 2150 }, rcs: 8200, gyro: 1.5, price: 160000, desc: 'Too much engine in too little ship. The one with the legs for Sable.' }
   };
   // upgrades: multipliers per level
   const UPGRADES = {
@@ -73,11 +73,14 @@
       if (st.kind === 'body') return null; if (st.body !== this.body) return null; const S = DV.stationState(st, this.t), P = st.ports && st.ports[this.tport] || { p: [0, 0, 0], n: [0, 1, 0] }; const off = Q.rot(S.q, P.p); return { r: S.r, v: S.v, pp: V.add(S.r, off), pv: V.add(S.v, V.cross(S.w, off)), n: Q.rot(S.q, P.n), up: Q.rot(S.q, [0, 0, 1]), q: S.q, w: S.w, port: P };
     }
     sasDir() {
-      const d = this.dirs(); switch (this.sas) { case 'pro': return d.pro; case 'retro': return V.neg(d.pro); case 'norm': return d.norm; case 'anti': return V.neg(d.norm); case 'rad': return d.rad; case 'arad': return V.neg(d.rad); case 'tgt': return d.tgt; case 'atgt': return d.tgt && V.neg(d.tgt); case 'rpro': return d.rvn; case 'rret': return d.rvn && V.neg(d.rvn); case 'node': return d.node; case 'dock': return d.port && V.neg(d.port); case 'up': return d.up; case 'entry': return this.entryDir(); case 'cue': return this.cue; } return null;
+      const d = this.dirs(); switch (this.sas) { case 'pro': return d.pro; case 'retro': return V.neg(d.pro); case 'norm': return d.norm; case 'anti': return V.neg(d.norm); case 'rad': return d.rad; case 'arad': return V.neg(d.rad); case 'tgt': return d.tgt; case 'atgt': return d.tgt && V.neg(d.tgt); case 'rpro': return d.rvn; case 'rret': return d.rvn && V.neg(d.rvn); case 'node': return d.node; case 'dock': return d.port && V.neg(d.port); case 'up': return d.up; case 'entry': return this.entryDir(); case 'cue': return this.cue; case 'land': return this.landDir(); } return null;
     }
 
     // belly-first attitude: nose raised `aoa` above the direction of travel, optionally banked to steer sideways
     entryDir() { const up = this.up, v = this.surfVel(), vh = V.norm(v); let u = V.perp(up, vh); if (V.len(u) < .08) u = V.perp(this.dorsal(), vh); u = V.rot(V.norm(u), vh, this.bank || 0); this.entryUp = u; const a = this.aoaCmd == null ? 62 * D2R : this.aoaCmd; return V.add(V.mul(vh, Math.cos(a)), V.mul(u, Math.sin(a))); }
+
+    // hover attitude: stays upright, leans only as far as needed to reach the sideways speed the stick asks for
+    landDir() { const up = this.up, vh = V.perp(this.surfVel(), up), f = V.norm(V.perp(this.fwd || V.neg(this.dorsal()), up)), r = V.cross(f, up), I = this.in, k = this.alt - (this.f.gh || 0) < 60 ? 4 : 14; const want = V.add(V.mul(f, I.p * k), V.mul(r, (I.y + I.r) * k)); let a = V.mul(V.sub(want, vh), .5); const g = this.body.mu / V.len2(this.r), m = g * .30, l = V.len(a); if (l > m) a = V.mul(a, m / l); return V.norm(V.add(V.mul(up, g), a)); }
 
     // ---------- one physics step ----------
     step(dt) {
@@ -107,7 +110,7 @@
       const tR = s.rcs * s.len * .42 * 2 * au + 26000 * gy, tG = T * .105 * s.len * .42, tF = qd * (s.plan * .15) * s.len * .40; const AP = Math.min(.9, (tR + tG + tF) / Ip * gy ** .3), AR = Math.min(1.6, (s.rcs * s.rad * 2.6 * au + 16000 * gy + T * .02 * s.rad + tF * .25) / Ir);
       const fine = I.fine ? .22 : 1, wm = [.30 * fine * Math.min(1, gy + .15), .75 * fine, .24 * fine * Math.min(1, gy + .15)]; let wd = [0, 0, 0], man = false; const wc = [-I.p, I.r, -I.y];
       if (this.docked || this.landed) wd = [0, 0, 0]; else {
-        if (this.sas === 'entry' && (I.p || I.y || I.r)) { this.aoaCmd = clamp((this.aoaCmd == null ? 62 * D2R : this.aoaCmd) - I.p * .16 * dt, 32 * D2R, 88 * D2R); this.bank = clamp((this.bank || 0) + (I.r + I.y) * .3 * dt, -1.2, 1.2); } man = this.sas !== 'entry' && Math.abs(I.p) + Math.abs(I.y) + Math.abs(I.r) > .02; let dir = man ? null : this.sasDir(), qt = null;
+        if (this.sas === 'entry' && (I.p || I.y || I.r)) { this.aoaCmd = clamp((this.aoaCmd == null ? 62 * D2R : this.aoaCmd) - I.p * .16 * dt, 32 * D2R, 88 * D2R); this.bank = clamp((this.bank || 0) + (I.r + I.y) * .3 * dt, -1.2, 1.2); } man = this.sas !== 'entry' && this.sas !== 'land' && Math.abs(I.p) + Math.abs(I.y) + Math.abs(I.r) > .02; let dir = man ? null : this.sasDir(), qt = null;
         if (this.sas === 'off') { wd = man ? [this.w[0] + wc[0], this.w[1] + wc[1], this.w[2] + wc[2]] : this.w.slice(); }
         else if (man) { wd = [wc[0] * wm[0], wc[1] * wm[1], wc[2] * wm[2]]; this.hold = null; if (this.sas !== 'hold') { if (Math.abs(I.p) + Math.abs(I.y) > .02) this.setSas('hold'); else { const dd = this.sasDir(); if (dd) { const db = Q.inv(this.q, dd); const e0 = Math.atan2(db[2], db[1]), e2 = -Math.atan2(db[0], db[1]); wd[0] = clamp(e0 * 1.2, -.2, .2); wd[2] = clamp(e2 * 1.2, -.2, .2); } } } }
         else {

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Delta-V</title>
+<meta name="description" content="Fly a shuttle to orbit, dock, come home. A spaceflight game with real orbital mechanics and an Earth-sized planet.">
+<meta name="theme-color" content="#05080c">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2305080c'/%3E%3Cpath d='M16 5 27 26H5Z' fill='none' stroke='%23f2f0ea' stroke-width='2.4'/%3E%3Cpath d='M3 21c8-9 18-9 26 0' fill='none' stroke='%23ff7a2f' stroke-width='2'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="view"></canvas>
+<canvas id="hud"></canvas>
+<div id="ui"></div>
+<div id="boot"><div class="mark">Delta-V</div><div class="bar"><i></i></div><p id="bootmsg">Building a planet</p></div>
+<noscript>Delta-V needs JavaScript and WebGL.</noscript>
+<script src="vendor/three.min.js"></script>
+<script src="js/sim/core.js"></script>
+<script src="js/sim/terrain.js"></script>
+<script src="js/sim/world.js"></script>
+<script src="js/sim/ship.js"></script>
+<script src="js/sim/nav.js"></script>
+<script src="js/sim/guide.js"></script>
+<script src="js/gfx/atmo.js"></script>
+<script src="js/gfx/planet.js"></script>
+<script src="js/gfx/sky.js"></script>
+<script src="js/gfx/pipeline.js"></script>
+<script src="js/gfx/materials.js"></script>
+<script src="js/gfx/ships.js"></script>
+<script src="js/gfx/stations.js"></script>
+<script src="js/gfx/fx.js"></script>
+<script src="js/game/story.js"></script>
+<script src="js/game/stage.js"></script>
+<script src="js/game/hud.js"></script>
+<script src="js/game/portraits.js"></script>
+<script src="js/game/audio.js"></script>
+<script src="js/game/game.js"></script>
+<script src="js/game/ui.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
