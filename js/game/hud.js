@@ -38,7 +38,8 @@
     // marker for a direction in the 3D view, with an arrow at the edge when out of sight
     dirMark(o, d, k, r, col, edge) {
       if (!d) return null; const p = o.stage.dirScreen(d), W = this.w, H = this.h, m = 46; let ok = p.w > 0 && p.x > m && p.x < W - m && p.y > m && p.y < H - m; if (ok) { this.sym(k, p.x, p.y, r, col); return p; }
-      if (!edge) return null; let x = p.x - W / 2, y = p.y - H / 2; if (p.w <= 0) { x = -x; y = -y; } const l = Math.hypot(x, y) || 1; x /= l; y /= l; const s = Math.min((W / 2 - m) / Math.max(1e-3, Math.abs(x)), (H / 2 - m - 40) / Math.max(1e-3, Math.abs(y))), cx = W / 2 + x * s, cy = H / 2 + y * s, g = this.g; g.save(); g.translate(cx, cy); g.rotate(Math.atan2(y, x)); g.fillStyle = col; g.beginPath(); g.moveTo(r * 1.1, 0); g.lineTo(-r * .5, r * .7); g.lineTo(-r * .2, 0); g.lineTo(-r * .5, -r * .7); g.closePath(); g.fill(); g.restore(); return null;
+      // off screen: an arrow at the edge, kept clear of the prompt at the top
+      if (!edge) return null; let x = p.x - W / 2, y = p.y - H / 2; if (p.w <= 0) { x = -x; y = -y; } const l = Math.hypot(x, y) || 1; x /= l; y /= l; const s = Math.min((W / 2 - m) / Math.max(1e-3, Math.abs(x)), (H / 2 - m - 40) / Math.max(1e-3, Math.abs(y))), cx = W / 2 + x * s, clear = Math.abs(cx - W / 2) < 170 ? this.small ? H > W ? 204 : 114 : 134 : 0, cy = Math.max(H / 2 + y * s, clear), g = this.g; g.save(); g.translate(cx, cy); g.rotate(Math.atan2(y, x)); g.fillStyle = col; g.beginPath(); g.moveTo(r * 1.1, 0); g.lineTo(-r * .5, r * .7); g.lineTo(-r * .2, 0); g.lineTo(-r * .5, -r * .7); g.closePath(); g.fill(); g.restore(); return null;
     }
     markers(o, nose) {
       const s = this.s, sim = o.sim, D = this.D, g = this.g; if (sim.dead) return; this.halo(true); const T = sim.targetState(), near = T && T.port && D.dist < 3000;
