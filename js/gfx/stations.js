@@ -39,8 +39,7 @@
       for (let i = 0; i < 6; i++) { const a = i * TAU / 6, c = Math.cos(a), s = Math.sin(a); q.cyl(i % 2 ? L.white : L.grey, .95, .95, R - 5, [c * (R + 1) / 2, 0, s * (R + 1) / 2], [c, 0, s], 24, false, [1, 4]); } q.cyl(L.steel, 3.2, 3.2, 3.4, [0, 0, 0], null, 40); q.tor(L.dark, 3.2, .25, [0, 1.7, 0]); q.tor(L.dark, 3.2, .25, [0, -1.7, 0]);
       q.build(ring); ring.position.y = 1; root.add(ring);
       const st = strobes(L, [[L.lampR, [-59, -3, 0], .3], [L.lampG, [59, -3, 0], .3], [L.lampW, [0, 32, 3.2], .16], [L.lampW, [0, -32, 3.2], .16], [L.lampA, [0, -3, 23], .25]]); root.add(st);
-      return { root, spin: ring, spinRate: .105, strobes: st, ports: [{ p: [0, 31.75, 0], n: [0, 1, 0] }, { p: [0, -31.35, 0], n: [0, -1, 0] }], floods: [[0, 36, 0], [0, -36, 0]], R: 64,
-        solid: [['c', [0, -29, 0], [0, 29.5, 0], 3.2], ['c', [-59, -3, 0], [59, -3, 0], 1.6], ['b', [-45.5, -3, 0], [10, 10, 26]], ['b', [45.5, -3, 0], [10, 10, 26]], ['t', [0, 1, 0], R, 2.7], ['c', [0, -3, 0], [0, -3, 20], 2.5]] };
+      return { root, spin: ring, spinRate: .105, strobes: st };
     },
     // Cinder Yard: open dry-dock cage around a half-stripped hull
     yard(L) {
@@ -54,7 +53,7 @@
       for (const s of [-1, 1]) { k.truss(L.truss, [s * W, 8, 0], [s * 40, 8, 0], 1.8, .08); for (const z of [-1, 1]) solarWing(k, L, [s * 34, 8, z], [0, 0, z], 4, 4.4, 7); for (let i = 0; i < 3; i++) k.box(L.radiator, .1, 9, 4, [s * (W + 3 + i * 3), 0, 0]); }
       k.build(root); const lamps = []; for (let i = 0; i < 4; i++) for (const y of [-40, -20, 0]) lamps.push([L.lampA, [C[i][0], y + 6, C[i][1]], .24]); lamps.push([L.lampR, [-41, 8, 0], .3], [L.lampG, [41, 8, 0], .3], [L.lampW, [0, 34, 3.4], .16]); const st = strobes(L, lamps); root.add(st);
       const wk = []; for (let i = 0; i < 6; i++) wk.push([(i % 2 ? 1 : -1) * 6.6, -16 - i * 4, 2 - i]);
-      return { root, strobes: st, welds: wk, ports: [{ p: [0, 34.25, 0], n: [0, 1, 0] }], floods: [[0, 38, 0]], R: 60, solid: [['c', [0, 11, 0], [0, 32, 0], 4], ['b', [0, -16, 0], [W + 1.5, 31, W + 1.5]], ['c', [-41, 8, 0], [41, 8, 0], 1.4], ['b', [34, 8, 0], [10, 8, 20]], ['b', [-34, 8, 0], [10, 8, 20]]] };
+      return { root, strobes: st, welds: wk };
     },
     // The Wheel: a spun-gravity hotel. The hub port turns with it.
     wheel(L) {
@@ -63,25 +62,25 @@
       for (let i = 0; i < 8; i++) { const a = i * TAU / 8, c = Math.cos(a), s = Math.sin(a); for (const y of [-7, 7]) { k.cyl(L.white, 1.3, 1.3, R - 9, [c * (R + 2) / 2, y * .8, s * (R + 2) / 2], [c, 0, s], 24, false, [1, 6]); } k.strut(L.steel, [c * 6, 12, s * 6], [c * (R - 4), 7, s * (R - 4)], .12); k.strut(L.steel, [c * 6, -12, s * 6], [c * (R - 4), -7, s * (R - 4)], .12); }
       k.cyl(L.hab, 6, 6, 26, [0, 0, 0], null, 56, false, [3, 2]); k.sph(L.glass, 5.6, [0, -13, 0], 40, [1, .8, 1]); k.cyl(L.gold, 6.3, 6.3, 1.2, [0, 13, 0], null, 56); k.cyl(L.white, 5.6, 1.6, 6, [0, 16.5, 0], null, 48, false, [4, 1]); k.cyl(L.grey, 1.55, 1.55, 3.4, [0, 21, 0], null, 36); port(k, L, 23.6, 1);
       k.build(root); const l = []; for (let i = 0; i < 24; i++) { const a = i * TAU / 24; l.push([i % 2 ? L.lampA : L.lampW, [Math.cos(a) * (R + 4.6), 0, Math.sin(a) * (R + 4.6)], .28]); } const st = strobes(L, l); root.add(st);
-      return { root, strobes: st, ports: [{ p: [0, 23.75, 0], n: [0, 1, 0] }], floods: [[0, 28, 0]], R: 72, solid: [['c', [0, -12, 0], [0, 12, 0], 6.4], ['c', [0, 12, 0], [0, 21.5, 0], 3], ['t', [0, 7, 0], R, 4.6], ['t', [0, -7, 0], R, 4.6], ['s', 8, R, 1.6, 5.6], ['s', 8, R, 1.6, -5.6]] };
+      return { root, strobes: st };
     },
     outpost(L) {
       const root = new THREE.Group(), k = new Kit(); k.cyl(L.white, 2.2, 2.2, 8, [0, 5, 0], null, 36, false, [3, 1.5]); k.cyl(L.grey, 2.2, 1.55, 1.3, [0, 9.6, 0], null, 36); port(k, L, 11.6, 1); k.cyl(L.gold, 2.0, 2.0, 4, [0, -1.2, 0], null, 36); k.cyl(L.hab, 2.5, 2.5, 7, [0, -7, 0], null, 40, false, [2, 1]); k.cyl(L.steel, 1.2, .5, 2, [0, -11.4, 0], null, 24);
       for (const s of [-1, 1]) { solarWing(k, L, [s * 2, -1.2, 0], [s, 0, 0], 4, 4.4, 5); k.sph(L.gold, 1.1, [0, -1.2, s * 2.6], 18); } k.truss(L.truss, [0, 3, 2], [0, 3, 9], 1, .05); k.add(L.white, new THREE.SphereGeometry(2.6, 28, 9, 0, TAU, 0, .95), new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition(0, 3, 12)); k.build(root);
-      const st = strobes(L, [[L.lampR, [-21, -1.2, 0], .2], [L.lampG, [21, -1.2, 0], .2], [L.lampA, [0, -13, 0], .18]]); root.add(st); return { root, strobes: st, ports: [{ p: [0, 11.75, 0], n: [0, 1, 0] }], floods: [[0, 16, 0]], R: 25, solid: [['c', [0, -11, 0], [0, 9.5, 0], 2.6], ['b', [12, -1.2, 0], [10, 6, .6]], ['b', [-12, -1.2, 0], [10, 6, .6]]] };
+      const st = strobes(L, [[L.lampR, [-21, -1.2, 0], .2], [L.lampG, [21, -1.2, 0], .2], [L.lampA, [0, -13, 0], .18]]); root.add(st); return { root, strobes: st };
     },
     // small crewed capsule for rescues
     capsule(L) {
       const root = new THREE.Group(), k = new Kit(); k.cyl(L.silver, 2.1, 2.1, 4.5, [0, -3.2, 0], null, 36); k.cyl(L.grey, 2.2, 1.55, 3.6, [0, .9, 0], null, 36, false, [4, 1]); port(k, L, 4.0, 1); k.cyl(L.copper, 1.1, .4, 1.6, [0, -6.2, 0], null, 28, true); for (const s of [-1, 1]) k.box(L.glass, .1, .8, .7, [s * 1.86, 1.0, .1], [-s * .18, 1, 0]);
-      solarWing(k, L, [2, -3.4, 0], [1, 0, 0], 2, 2.6, 2.4); k.strut(L.truss, [-2, -3.4, 0], [-3.4, -3.6, .5], .08); k.build(root); const st = strobes(L, [[L.lampR, [0, 1, 2.0], .14], [L.lampA, [0, 1, -2.0], .14]]); root.add(st); return { root, strobes: st, ports: [{ p: [0, 4.15, 0], n: [0, 1, 0] }], floods: [[0, 8, 0]], R: 9, solid: [['c', [0, -4.8, 0], [0, 1.6, 0], 2.1], ['b', [6, -3.4, 0], [4, 3, .3]]] };
+      solarWing(k, L, [2, -3.4, 0], [1, 0, 0], 2, 2.6, 2.4); k.strut(L.truss, [-2, -3.4, 0], [-3.4, -3.6, .5], .08); k.build(root); const st = strobes(L, [[L.lampR, [0, 1, 2.0], .14], [L.lampA, [0, 1, -2.0], .14]]); root.add(st); return { root, strobes: st };
     },
     // the lost survey ship Halcyon
     wreck(L) {
       const root = new THREE.Group(), k = new Kit(); k.cyl(L.rust, 3.6, 3.6, 16, [0, 6, 0], null, 40, false, [4, 3]); k.cyl(L.dark, 3.7, 1.55, 4, [0, 16, 0], null, 40); port(k, L, 19.6, 1); k.cyl(L.hab, 4.6, 4.6, 6, [0, -5, 0], null, 44, false, [2, 1]); k.truss(L.truss, [0, -8, 0], [0, -30, 0], 3, .13); for (let i = 0; i < 3; i++) { const a = i * TAU / 3 + .4; if (i < 2) { k.cyl(L.gold, 2.2, 2.2, 8, [Math.cos(a) * 3.6, -16, Math.sin(a) * 3.6], null, 28); k.sph(L.gold, 2.2, [Math.cos(a) * 3.6, -12, Math.sin(a) * 3.6], 24, [1, .6, 1]); k.sph(L.gold, 2.2, [Math.cos(a) * 3.6, -20, Math.sin(a) * 3.6], 24, [1, .6, 1]); } k.cyl(L.copper, 1.5, .6, 3, [Math.cos(a) * 1.9, -32, Math.sin(a) * 1.9], null, 28, true); }
       k.tor(L.white, 9, .8, [0, -5, 0], null, 64, 4.4); for (let i = 0; i < 4; i++) { const a = -i * 1.3; k.strut(L.steel, [0, -5, 0], [Math.cos(a) * 9, -5, Math.sin(a) * 9], .25); } solarWing(k, L, [4, 4, 0], [1, 0, 0], 3, 4, 5); k.strut(L.truss, [-3.5, 4, 0], [-9, 5.5, 1.5], .16); k.build(root);
-      const st = strobes(L, [[L.lampR, [0, 12, 3.7], .16]]); root.add(st); return { root, strobes: st, ports: [{ p: [0, 19.75, 0], n: [0, 1, 0] }], floods: [[0, 24, 0]], R: 34, solid: [['c', [0, -4, 0], [0, 15, 0], 4], ['c', [0, -30, 0], [0, -8, 0], 4.6], ['t', [0, -5, 0], 9, 1], ['b', [12, 4, 0], [8, 6, .4]]] };
+      const st = strobes(L, [[L.lampR, [0, 12, 3.7], .16]]); root.add(st); return { root, strobes: st };
     },
-    satellite(L) { const root = new THREE.Group(), k = new Kit(); k.box(L.gold, 1.5, 2.0, 1.5, [0, 0, 0]); k.box(L.white, 1.55, .3, 1.55, [0, .6, 0]); for (const s of [-1, 1]) solarWing(k, L, [s * .8, 0, 0], [s, 0, 0], 2, 1.4, 1.1); k.add(L.white, new THREE.SphereGeometry(1, 24, 8, 0, TAU, 0, .95), new THREE.Matrix4().makeTranslation(0, 1.2, 0)); k.build(root); return { root, ports: [], R: 5, solid: [['c', [0, -.5, 0], [0, .5, 0], 1.2]] }; }
+    satellite(L) { const root = new THREE.Group(), k = new Kit(); k.box(L.gold, 1.5, 2.0, 1.5, [0, 0, 0]); k.box(L.white, 1.55, .3, 1.55, [0, .6, 0]); for (const s of [-1, 1]) solarWing(k, L, [s * .8, 0, 0], [s, 0, 0], 2, 1.4, 1.1); k.add(L.white, new THREE.SphereGeometry(1, 24, 8, 0, TAU, 0, .95), new THREE.Matrix4().makeTranslation(0, 1.2, 0)); k.build(root); return { root }; }
   };
   DV.buildStation = id => { const u = BUILD[id](DV.Mat.library()); u.pose = t => { if (u.spin) u.spin.rotation.y = u.spinRate * t % TAU; if (u.strobes) u.strobes.children.forEach((c, i) => { const ph = (t * .8 + i * .13) % 1; c.visible = i < 2 || ph < .18 || c.material === DV.Mat.library().lampA && u.strobes.children.length > 8; }); }; u.pose(0); return u; };
 

@@ -51,6 +51,18 @@
   const groundHeight = (b, dFixed, wl) => { const h = T.height(b, dFixed[0], dFixed[1], dFixed[2], wl); return b.sea && h < 0 ? 0 : h; };
 
   // ---------- stations ----------
+  // docking ports and collision solids in station axes: c = capsule, b = box, t = torus about y, s = spokes
+  const pt = (y, n) => ({ p: [0, y, 0], n: [0, n, 0] });
+  const SHAPES = {
+    ring: { R: 64, ports: [pt(31.75, 1), pt(-31.35, -1)], solid: [['c', [0, -29, 0], [0, 29.5, 0], 3.2], ['c', [-59, -3, 0], [59, -3, 0], 1.6], ['b', [-45.5, -3, 0], [10, 10, 26]], ['b', [45.5, -3, 0], [10, 10, 26]], ['t', [0, 1, 0], 27, 2.7], ['c', [0, -3, 0], [0, -3, 20], 2.5]] },
+    yard: { R: 60, ports: [pt(34.25, 1)], solid: [['c', [0, 11, 0], [0, 32, 0], 4], ['b', [0, -16, 0], [18.5, 31, 18.5]], ['c', [-41, 8, 0], [41, 8, 0], 1.4], ['b', [34, 8, 0], [10, 8, 20]], ['b', [-34, 8, 0], [10, 8, 20]]] },
+    wheel: { R: 72, ports: [pt(23.75, 1)], solid: [['c', [0, -12, 0], [0, 12, 0], 6.4], ['c', [0, 12, 0], [0, 21.5, 0], 3], ['t', [0, 7, 0], 62, 4.6], ['t', [0, -7, 0], 62, 4.6], ['s', 8, 62, 1.6, 5.6], ['s', 8, 62, 1.6, -5.6]] },
+    outpost: { R: 25, ports: [pt(11.75, 1)], solid: [['c', [0, -11, 0], [0, 9.5, 0], 2.6], ['b', [12, -1.2, 0], [10, 6, .6]], ['b', [-12, -1.2, 0], [10, 6, .6]]] },
+    capsule: { R: 9, ports: [pt(4.15, 1)], solid: [['c', [0, -4.8, 0], [0, 1.6, 0], 2.1], ['b', [6, -3.4, 0], [4, 3, .3]]] },
+    wreck: { R: 34, ports: [pt(19.75, 1)], solid: [['c', [0, -4, 0], [0, 15, 0], 4], ['c', [0, -30, 0], [0, -8, 0], 4.6], ['t', [0, -5, 0], 9, 1], ['b', [12, 4, 0], [8, 6, .4]]] },
+    satellite: { R: 5, ports: [], solid: [['c', [0, -.5, 0], [0, .5, 0], 1.2]] }
+  };
+  const shaped = o => Object.assign(o, SHAPES[o.model]);
   // A station whose period divides the day exactly passes the same spot at the same time every day, so a port
   // has one perfect launch window per day. `lead` is how far ahead of the port (degrees) it is at that moment.
   function windowStation(o) {
@@ -63,13 +75,13 @@
     const dl = Math.atan2(Math.cos(inc) * Math.sin(u), Math.cos(u));
     const lan = th - dl;
     const M0 = u + o.lead * DEG - TAU / T0 * o.tw;
-    return Object.assign({ kind: 'station', body: veyra, orbit: Orbit.make({ mu, a, inc, lan, M0 }), window: { port: o.port, tw: o.tw, period: DAY, lead: o.lead } }, o);
+    return shaped(Object.assign({ kind: 'station', body: veyra, orbit: Orbit.make({ mu, a, inc, lan, M0 }), window: { port: o.port, tw: o.tw, period: DAY, lead: o.lead } }, o));
   }
   const STATIONS = {
-    halden_orb: windowStation({ id: 'halden_orb', name: 'Halden Orbital', port: 'halden', perDay: 16, inc: 25.3, lead: 15.5, tw: 6.55 * 3600, model: 'ring', blurb: 'The front door of Veyra. 389 km up, eighteen crew, two docking ports.' }),
+    halden_orb: windowStation({ id: 'halden_orb', name: 'Halden Orbital', port: 'halden', perDay: 16, inc: 25.3, lead: 5, tw: 6.55 * 3600, model: 'ring', blurb: 'The front door of Veyra. 389 km up, eighteen crew, two docking ports.' }),
     cinder: windowStation({ id: 'cinder', name: 'Cinder Yard', port: 'halden', perDay: 15, inc: 34, lead: 24, tw: 14.2 * 3600, model: 'yard', blurb: 'Shipbreakers and refitters at 670 km, on a steeper orbit.' }),
     wheel: windowStation({ id: 'wheel', name: 'The Wheel', port: 'saltmere', perDay: 14, inc: 30, lead: 30, tw: 12.5 * 3600, model: 'wheel', spin: 2.4 * DEG, blurb: 'A spun-gravity hotel. The dock is on the hub, and the hub never stops turning.' }),
-    lantern: { id: 'lantern', name: 'Lantern', kind: 'station', body: sable, orbit: Orbit.make({ mu: sable.mu, a: sable.R + 110e3, inc: 7 * DEG, lan: 0.7, M0: 0.4 }), model: 'outpost', blurb: 'A lonely relay in low orbit around Sable.' }
+    lantern: shaped({ id: 'lantern', name: 'Lantern', kind: 'station', body: sable, orbit: Orbit.make({ mu: sable.mu, a: sable.R + 110e3, inc: 7 * DEG, lan: 0.7, M0: 0.4 }), model: 'outpost', blurb: 'A lonely relay in low orbit around Sable.' })
   };
 
   // Station attitude: nose of the docking axis along the orbit (faces the arriving ship), "up" away from the planet.
@@ -93,5 +105,5 @@
 
   DV.DEG = DEG; DV.DAY = DAY;
   DV.BODIES = { veyra, sable }; DV.PORTS = PORTS; DV.STATIONS = STATIONS;
-  Object.assign(DV, { latlon, sunDir, rotAngle, bodyPos, bodyVel, toInertial, toFixed, airVel, groundHeight, stationState, nextWindow, windowStation });
+  Object.assign(DV, { latlon, sunDir, rotAngle, bodyPos, bodyVel, toInertial, toFixed, airVel, groundHeight, stationState, nextWindow, windowStation, SHAPES, shaped });
 })(typeof globalThis !== 'undefined' ? globalThis : window);
