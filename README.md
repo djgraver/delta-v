@@ -2,7 +2,7 @@
 
 A space flight sim about the hard part. The planet is 12,000 km across, orbit is 7.5 km/s away, and somebody up there has ordered oranges. You fly every delivery yourself: off the pad, through the air, into the right orbit at the right moment, and onto a docking port at walking pace. Then you have to get home.
 
-**Play:** open the GitHub Pages site for this repo, or serve this folder and open `index.html` (`python3 -m http.server`, then `http://localhost:8000`). It needs a desktop or phone browser with WebGL 2. There is no build step and nothing to install.
+**Play:** open the GitHub Pages site for this repo, or download the folder and open `index.html`. It needs a desktop or phone browser with WebGL 2. There is no build step and nothing to install.
 
 ## The flying
 

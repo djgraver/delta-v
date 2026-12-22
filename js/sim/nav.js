@@ -137,7 +137,9 @@
     if (!A.coast) {
       const prog = [[0, 90], [.35, 88], [1.2, 80], [3, 66], [6, 50], [10, 35], [14, 25], [18, 19], [23, 17], [30, 18], [45, 17], [60, 14], [80, 10], [120, 6]]; let i = 1; while (i < prog.length - 1 && prog[i][0] < h) i++; pit = lerp(prog[i - 1][1], prog[i][1], clamp((h - prog[i - 1][0]) / (prog[i][0] - prog[i - 1][0]), 0, 1)) * D2R;
       const airOK = !A.pulse && aA > g * .5 && h < 31 && !(sim.f.mach > 6.4); if (!airOK) A.pulse = true; D.mode = airOK ? 'air' : 'pulse';
-      if (D.mode === 'pulse') { const aT = sim.s.pulse.T / sim.mass, vh = V.len(V.perp(sim.v, up)), geff = g - vh * vh / V.len(sim.r); const vzT = clamp((hT * .9 - alt) / 150, 40, 760), need = geff + (vzT - vz) / 30; const p2 = Math.asin(clamp(need / aT, -.12, .75)); pit = h < 34 ? Math.max(p2, 17 * D2R) : p2; }
+      if (D.mode === 'pulse') { const aT = sim.s.pulse.T / sim.mass, vh = V.len(V.perp(sim.v, up)), geff = g - vh * vh / V.len(sim.r); const vzT = clamp((hT * .9 - alt) / 150, 40, 760), need = geff + (vzT - vz) / 30; const p2 = Math.asin(clamp(need / aT, -.12, .75)); pit = h < 34 ? Math.max(p2, 17 * D2R) : p2;
+        // raise the nose no faster than the air allows: the thinner it gets, the further from the airflow the ship may point
+        if (VS > 300) pit = Math.min(pit, Math.asin(clamp(V.dot(vs, up) / VS, -1, 1)) + clamp(9 * 14e3 / Math.max(sim.f.q || 0, 100), 6, 90) * D2R); }
       D.thr = 1; const vv = V.dot(vs, up); if (h < 45 && sim.f.q > 47e3) { D.thr = .55; D.lamp = 'q'; } if (h < .12) { pit = Math.PI / 2; } D.pit = pit; D.dir = mk(pit); void vv;
       D.text = h < .35 ? 'Vertical climb' : D.mode === 'air' ? 'Follow the pitch marker, let the air engines work' : 'Pulse drive: burn until apoapsis reads ' + Math.round(hT / 1000) + ' km';
       return D;
