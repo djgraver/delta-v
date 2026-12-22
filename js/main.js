@@ -1,138 +1,40 @@
 'use strict';
-// ---------- input & main loop ----------
-const KEYMAP = { ArrowUp: 'PitchUp', ArrowDown: 'PitchDown', ArrowLeft: 'KeyA', ArrowRight: 'KeyD', KeyI: 'PitchUp', KeyK: 'PitchDown' };
-function flightKey(code, e) {
-  const P = G.ship;
-  switch (code) {
-    case 'KeyT': cycleTarget(false); break;
-    case 'KeyR': cycleTarget(true); break;
-    case 'KeyY': autoTarget(); break;
-    case 'Digit1': R.eng.force = R.eng.force === 'jet' ? null : 'jet'; AU.play('click'); break;
-    case 'Digit2': R.eng.force = R.eng.force === 'pulse' ? null : 'pulse'; AU.play('click'); break;
-    case 'Digit3': R.eng.force = R.eng.force === 'space' ? null : 'space'; AU.play('click'); break;
-    case 'Digit0': R.eng.force = null; AU.play('click'); break;
-    case 'KeyZ': R.sas = R.sas === 'pro' ? null : 'pro'; break;
-    case 'KeyX': R.sas = R.sas === 'retro' ? null : 'retro'; break;
-    case 'KeyB': R.sas = R.sas === 'radial' ? null : 'radial'; break;
-    case 'KeyU': R.sas = R.sas === 'normal' ? null : 'normal'; break;
-    case 'KeyO': R.sas = R.sas === 'antinormal' ? null : 'antinormal'; break;
-    case 'KeyG': R.sas = R.sas === 'guide' ? null : 'guide'; if (R.sas) msg('Following the flight guide. You still control thrust.', 'dim'); break;
-    case 'KeyP': showGalaxy(); break;
-    case 'KeyV': R.sas = R.sas === 'target' ? null : 'target'; break;
-    case 'KeyC': if (R.map) { R.cam.mapX = 0; R.cam.mapY = 0; mapFit(); } else R.sas = R.sas === 'antirel' ? null : 'antirel'; break;
-    case 'KeyN': R.sas = null; R.auto = null; break;
-    case 'KeyM': R.map = !R.map; if (R.map && !R.cam.mapScale) mapFit(); break;
-    case 'KeyL': if (R.prompt && R.prompt.act) R.prompt.act(); break;
-    case 'Period': if (R.warpIdx < maxWarpIdx()) R.warpIdx++; else if (R.hostNear) msg('Cannot time warp with hostiles nearby.', 'warn'); else if (curSys().kind === 'planet' && altitude() < curSys().atmTop && R.warpIdx >= 2) msg('Max x4 warp in atmosphere.', 'warn'); break;
-    case 'Comma': R.warpIdx = Math.max(0, R.warpIdx - 1); break;
-    case 'Slash': R.warpIdx = 0; break;
-    case 'Minus': if (R.map) R.cam.mapScale *= 1.4; else R.cam.zoomMul = clamp(R.cam.zoomMul * 1.5, 0.25, 40); break;
-    case 'Equal': if (R.map) R.cam.mapScale /= 1.4; else R.cam.zoomMul = clamp(R.cam.zoomMul / 1.5, 0.25, 40); break;
-    case 'KeyJ': openWarp(); break;
-    case 'Tab': showLog(); break;
-    case 'KeyH': showHelp(); break;
-    case 'Escape': showPause(); break;
-  }
-  void P; void e;
-}
-window.addEventListener('keydown', e => {
-  AU.init();
-  const tag = (e.target && e.target.tagName) || '';
-  if (tag === 'INPUT' || tag === 'TEXTAREA') { if (e.code === 'Enter' && e.target.id === 'cName') startNew(); return; }
-  const code = KEYMAP[e.code] || e.code;
-  if (['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
-  if (R.mode === 'dialog') { if (!e.repeat) dialogKey(e); return; }
-  if (e.repeat) { R.keys[code] = true; return; }
-  if (R.overlay) {
-    if (code === 'Escape' || code === 'Tab') { e.preventDefault(); if (R.screenBack !== 'dead') closeScreen(); }
-    return;
-  }
-  if (R.mode === 'station') {
-    if (code === 'Tab') showLog();
-    if (code === 'Escape') showPause();
-    return;
-  }
-  R.keys[code] = true;
-  if (R.mode === 'flight') flightKey(code, e);
-});
-window.addEventListener('keyup', e => { const code = KEYMAP[e.code] || e.code; R.keys[code] = false; });
-window.addEventListener('blur', () => { R.keys = {}; });
-// map pan/zoom with mouse
-let drag = null;
-cv.addEventListener('wheel', e => {
-  e.preventDefault();
-  if (R.mode !== 'flight') return;
-  const k = e.deltaY > 0 ? 1.18 : 1 / 1.18;
-  if (R.map) {
-    const mx = e.offsetX / PX - W / 2, my = e.offsetY / PX - H / 2;
-    const wx = R.cam.mapX + mx * R.cam.mapScale, wy = R.cam.mapY - my * R.cam.mapScale;
-    R.cam.mapScale *= k;
-    R.cam.mapX = wx - mx * R.cam.mapScale; R.cam.mapY = wy + my * R.cam.mapScale;
-  } else R.cam.zoomMul = clamp(R.cam.zoomMul * k, 0.25, 40);
-}, { passive: false });
-cv.addEventListener('mousedown', e => { if (R.map) drag = { x: e.clientX, y: e.clientY }; });
-window.addEventListener('mousemove', e => { if (!drag) return; R.cam.mapX -= (e.clientX - drag.x) / PX * R.cam.mapScale; R.cam.mapY += (e.clientY - drag.y) / PX * R.cam.mapScale; drag = { x: e.clientX, y: e.clientY }; });
-window.addEventListener('mouseup', () => { drag = null; });
+// Start-up, input and the frame loop.
+(function () {
+  const DV = window.DV, { clamp } = DV, $ = id => document.getElementById(id); const D2R = Math.PI / 180;
+  const boot = (t, k) => { $('bootmsg').textContent = t; $('boot').querySelector('i').style.width = k * 100 + '%'; return new Promise(r => setTimeout(r, 30)); };
+  async function main() {
+    const cs = getComputedStyle(document.documentElement); void cs; await boot('Loading instruments', .1); try { await Promise.all(['600 20px Saira', '400 14px B612', '700 14px B612'].map(f => document.fonts.load(f))); } catch (e) { /* system fonts will do */ }
+    const set = Object.assign({ quality: matchMedia('(pointer: coarse)').matches ? 'low' : 'high', vol: .7 }, JSON.parse(localStorage.getItem('delta-v-5-set') || '{}')); const url = new URLSearchParams(location.search); if (url.get('q')) set.quality = url.get('q'); await boot('Baking weather and starlight', .25); let stage; try { stage = new DV.Stage($('view'), set.quality); } catch (e) { console.error(e); $('bootmsg').textContent = 'This browser could not start WebGL 2. Try a recent Chrome, Edge, Firefox or Safari with hardware acceleration on.'; return; }
+    const hud = new DV.Hud($('hud')), audio = new DV.Sound(set), G = new DV.Game(stage, hud, audio); G.set.quality = set.quality; audio.set = G.set; const ui = G.ui = new DV.UI($('ui'), G); DV.app = { G, stage, hud, audio, ui }; const resize = () => { stage.resize(); hud.resize(); document.documentElement.style.setProperty('--hs', hud.s); }; window.addEventListener('resize', resize); resize();
+    const coarse = matchMedia('(pointer: coarse)').matches; if (coarse || url.has('touch')) document.body.classList.add('touch');
 
-// ---------- loop ----------
-let lastTs = 0;
-function frame(ts) {
-  const dt = Math.min(0.05, (ts - lastTs) / 1000 || 0.016); lastTs = ts;
-  R.t += dt;
-  try { tick(dt); } catch (e) { console.error(e); }
-  requestAnimationFrame(frame);
-}
-function camFor() { return { p: P3(G.ship), scale: R.cam.scale }; }
-function tick(dt) {
-  if (AU.ctx) AU.music(dt, R.hostNear && R.mode === 'flight' ? 'combat' : 'calm');
-  switch (R.mode) {
-    case 'title': renderTitleBg(R.t); AU.engine(0); return;
-    case 'flight':
-      playerFire(dt);
-      updateFlight(dt);
-      if (R.mode !== 'flight' && R.mode !== 'dead' && R.mode !== 'transit') break;
-      updateCamera(dt);
-      if (R.map) renderMap(); else renderFlight(camFor());
-      AU.engine(R.eng.level, R.eng.mode, R.eng.pulse);
-      break;
-    case 'transit':
-      R.transit.t += dt; renderTransit();
-      AU.engine(0);
-      if (R.transit.t >= R.transit.dur) finishTransit();
-      break;
-    case 'dead':
-      updateParticles(dt); renderFlight(camFor()); AU.engine(0);
-      break;
-    default: // station, dialog, menu: frozen scene
-      AU.engine(0);
-      if (G) { updateCamera(0.5); if (R.map && R.mode === 'menu') renderMap(); else renderFlight(camFor()); }
-      else renderTitleBg(R.t);
+    // ---------- actions shared by keys, buttons and touch ----------
+    G.busy = (t, f) => { ui.close(); const d = document.createElement('div'); d.className = 'sheet modal'; d.style.width = 'auto'; d.innerHTML = '<p style="margin:0">' + t + '…</p>'; $('ui').appendChild(d); setTimeout(() => { d.remove(); f(); }, 60); };
+    G.busyPlan = k => { ui.message('Working out the burn…', 'info'); setTimeout(() => { G.plan(k); if (G.sim.node && !ui.pl) ui.planner(); }, 40); };
+    G.doAct = () => { if (G.teach) { G.demo(); return; } if (G.warpTo != null) { G.warpTo = null; G.warpBody = null; G.sim.warp = 0; return; } if (G.ap) { G.demo(); return; } const a = G.act; if (!a) return; if (a.l.startsWith('Plan')) { ui.message('Working out the burn…', 'info'); setTimeout(() => { a.f(); if (G.sim.node && !ui.pl && !hud.small) ui.planner(); }, 40); } else a.f(); };
+    G.camera = m => { const C = stage.cam, L = ['chase', 'nose', 'fly', 'dock']; if (m === 'map') { if (C.mode === 'map') C.mode = C.was || 'chase'; else { C.was = C.mode; C.mode = 'map'; const s = G.sim, o = s.orbit(); C.map.dist = clamp((o.e < 1 ? Math.max(o.ra, s.body.R * 1.2) : V.len(s.r) * 1.6) * 2.7, s.body.R * 2.4, 9e8); const S = DV.sunDir(s.t), a = V.norm(V.add(V.norm(s.r), V.mul(S, .8))); C.map.az = Math.atan2(a[1], a[0]) - .25; } } else { const c = C.mode === 'map' ? C.was || 'chase' : C.mode; let i = (L.indexOf(c) + 1) % 4; const T = G.sim.targetState(); if (L[i] === 'dock' && !(T && T.port && G.near() < 900)) i = 0; C.mode = L[i]; C.fly = null; ui.toast('Camera: ' + { chase: 'chase', nose: 'nose', fly: 'flyby', dock: 'dock side' }[C.mode]); } };
+    const V = DV.V; G.warp = d => { const s = G.sim; if (!d) { s.warp = 0; G.warpTo = null; return; } G.warpTo = null; let w = clamp(s.warp + d, 0, 8); if (w > 2) { const why = s.canRail(); if (why) { ui.toast('Time only runs up to 4× while ' + why); w = 2; } } if (w && G.ap && G.ap.job === 'dock') w = Math.min(w, 2); s.warp = w; }; G.gear = () => { const s = G.sim; if (s.landed) return; s.gearCmd = s.gearCmd ? 0 : 1; audio.clunk(.25); };
+    G.sas = k => { const s = G.sim; if (G.ap || G.teach) G.demo(); if (k === 'steer') { G.toggleSteer(); return; } if (k === 'land' && G.set.assist > 1) { ui.toast('Hover hold is off at Commander level'); return; } G.steer = false; if (k === 'node' && !s.node) { ui.toast('No burn planned'); return; } if ((k === 'dock' || k === 'tgt' || k === 'rret') && !s.targetState()) { ui.toast('No target here'); return; } s.setSas(k); if (k === 'dock') s.rollLock = G.set.assist < 2; if (k === 'entry') { s.aoaCmd = s.aoaCmd == null ? 62 * D2R : s.aoaCmd; } };
+    G.toTitle = () => {
+      G.mode = 'title'; G.F = null; G.ap = null; G.teach = false; G.steer = false; const s = G.sim = new DV.Sim(DV.makeStats('wren')), st = DV.STATIONS.halden_orb, sunUp = t => V.dot(V.norm(DV.Orbit.at(st.orbit, t).r), DV.sunDir(t)); s.others = Object.values(DV.STATIONS); let t = 8000; for (let i = 0; i < 4000; i++, t += 20) { const m = sunUp(t); if (Math.abs(m - .42) < .01 && sunUp(t + 20) > m) break; }
+      s.t = t; const X = DV.stationState(st, t), u = V.norm(X.r), d = V.rot(V.norm(V.perp(DV.sunDir(t), u)), u, -1.75), r = V.norm(V.cross(d, u)), tall = stage.w < stage.h, off = tall ? [-58, 16, 4] : [-45, 13, -15], at = (o, p) => V.add(o, V.add(V.mul(d, p[0]), V.add(V.mul(u, p[1]), V.mul(r, p[2])))); const cam = at(X.r, tall ? [-250, 4, -6] : [-205, 6, -57]); s.r = V.sub(cam, at([0, 0, 0], off)); s.v = X.v.slice(); s.q = DV.Q.look(V.norm(at([0, 0, 0], [1, .12, -.62])), V.norm(at([0, 0, 0], [-.7, 1, 0]))); s.mode = 'vac'; s.hold = s.q.slice();
+      stage.clearFx(); stage.stillExp = true; stage.cam.mode = 'free'; const T0 = stage.time; stage.cam.free = (q, T) => { const a = (T - T0) * .05, w = 1.6 * Math.sin(a); return { pos: at(V.add(q.r, at([0, 0, 0], off)), [Math.sin(a * .7) * 2, Math.sin(a * 1.3) * .8, w]), look: at([0, 0, 0], [1, tall ? -.30 : -.2, 0]), fov: tall ? 56 : 40 }; }; ui.title();
+    };
+
+    // ---------- input ----------
+    const K = G.keys; window.addEventListener('keydown', e => {
+      if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return; audio.init(); if (['Space', 'ArrowUp', 'ArrowDown', 'AltLeft', 'Tab'].includes(e.code) || (e.ctrlKey && ['KeyW', 'KeyS', 'KeyD', 'KeyA', 'KeyF', 'KeyN', 'KeyP', 'KeyZ', 'KeyX'].includes(e.code))) e.preventDefault(); if (e.repeat) return; K[e.code] = 1; if (ui.tk) { if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); ui.talkNext(); } return; } if (e.code === 'Escape') { if (ui.pl) ui.planner(); else if (G.mode === 'flight') ui.pause(); else ui.close(); return; } if (G.mode !== 'flight' || ui.mod || !G.sim) return; const s = G.sim;
+      const f = { KeyZ: () => { if (!s.docked) { s.thr = 1; G.noWarp(); } }, KeyX: () => { s.thr = 0; }, Digit1: () => { s.mode = 'air'; }, Digit2: () => { s.mode = 'pulse'; }, Digit3: () => { s.mode = 'vac'; }, KeyG: G.gear, KeyT: () => G.sas(s.sas === 'off' ? 'hold' : 'off'), KeyF: () => G.toggleSteer(), KeyV: () => G.camera(), KeyM: () => G.camera('map'), KeyN: () => ui.planner(), Comma: () => G.warp(-1), Period: () => G.warp(1), Slash: () => G.warp(0), Space: () => { document.activeElement && document.activeElement.blur && document.activeElement.blur(); G.doAct(); }, KeyO: () => { if (G.F.lesson) G.demo(); }, KeyR: () => { s.rcsOn = !s.rcsOn; ui.toast(s.rcsOn ? 'Thrusters on' : 'Thrusters off'); }, KeyU: () => G.sas('land'), KeyP: () => ui.pause() }[e.code]; if (f) f();
+    }); window.addEventListener('keyup', e => { delete K[e.code]; }); window.addEventListener('blur', () => { for (const k in K) delete K[k]; });
+    const vw = $('view'), P = new Map(); let pd = 0; vw.addEventListener('pointerdown', e => { audio.init(); P.set(e.pointerId, [e.clientX, e.clientY]); vw.setPointerCapture(e.pointerId); if (G.mode === 'flight' && hud.hit) for (const [x, y, w, h, k] of hud.hit) if (e.clientX > x && e.clientX < x + w && e.clientY > y && e.clientY < y + h) G.sim.mode = k; }); vw.addEventListener('pointermove', e => { const p = P.get(e.pointerId); if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; p[0] = e.clientX; p[1] = e.clientY; const C = stage.cam; C.want = null; if (P.size === 2) { const [a, b] = [...P.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pd) zoom(pd / d); pd = d; return; } const k = .0052; if (C.mode === 'map') { C.map.az -= dx * k; C.map.el = clamp(C.map.el + dy * k, -1.5, 1.5); } else { C.az -= dx * k; C.el = clamp(C.el + dy * k, -1.35, 1.45); } }); const up = e => { P.delete(e.pointerId); pd = 0; }; vw.addEventListener('pointerup', up); vw.addEventListener('pointercancel', up); const zoom = k => { const C = stage.cam; if (C.mode === 'map') C.map.dist = clamp(C.map.dist * k, G.sim.body.R * 1.12, 1.2e9); else C.zoom = clamp(C.zoom / k, .12, 5); }; vw.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(clamp(e.deltaY, -120, 120) * .0016)); }, { passive: false }); vw.addEventListener('contextmenu', e => e.preventDefault());
+
+    // ---------- loop ----------
+    const view = { stage, get sim() { return G.sim; } }; let uiT = 0; const frame = G.frame = (dt, real) => {
+      const s = G.sim; if (!s) return; G.update(dt); { const k = G.F && G.G && { ascent: 'ascent', orbit: 'orbit', burn: 'orbit', entry: 'entry', land: 'land', dock: 'dock' }[G.G.ph]; if (k && k !== G.shot && G.mode === 'flight') { if (G.shot || k !== 'ascent') stage.frameFor(k); G.shot = k; } if (!G.F) G.shot = null; } stage.draw(s, G.pause ? 0 : dt); const fl = G.mode === 'flight' && !ui.tk; const g = G.G || {}; view.sim2 = s; hud.draw({ sim: s, stage, cue: g.c, phase: g.ph, assist: G.set.assist, limits: G.F && G.F.c && G.F.c.limits, port: G.port, impact: g.c && g.c.im || G.pland, ca: G.ca, enc: G.enc, window: G.window && fl ? G.window() : null, steer: G.steer, auto: !!G.ap, hidden: !fl, beep: () => audio.alarm() }, dt); uiT += dt; if (uiT > .08 || real === 0) { uiT = 0; if (fl) ui.frame(); } audio.frame({ sim: s, mute: G.mode !== 'flight' || G.pause || ui.tk, shake: stage.shake, inside: stage.cam.mode === 'nose', mus: G.mode !== 'flight' ? 1 : s.alt > 9e4 ? .9 : .25 });
+    };
+    await boot('Raising mountains', .5); G.toTitle(); const n0 = performance.now(); for (let i = 0; i < 400; i++) { G.sim.t = G.sim.t; frame(.0001); const p = stage.planets.veyra; $('boot').querySelector('i').style.width = 50 + Math.min(48, (performance.now() - n0) / 120) + '%'; if (!p.missing && !p.pending && i > 2 || performance.now() - n0 > (DV.bootMax || 6000)) break; await new Promise(r => setTimeout(r, 15)); }
+    $('boot').classList.add('off'); setTimeout(() => $('boot').remove(), 1300); DV.ready = true; if (url.has('manual')) return; let last = performance.now(); const loop = now => { const ms = now - last; last = now; requestAnimationFrame(loop); if (document.hidden) return; const dt = clamp(ms / 1000, .001, .05); stage.tune(ms); try { frame(dt); } catch (e) { console.error(e); if (!DV.err) { DV.err = e; ui.message && ui.message('Something went wrong: ' + e.message, 'bad'); } } }; requestAnimationFrame(loop); document.addEventListener('visibilitychange', () => { last = performance.now(); if (document.hidden && G.mode === 'flight' && !ui.mod && !ui.tk && !G.F.over) ui.pause(); });
   }
-  if (G && (R.mode === 'flight' || R.mode === 'dead')) drawGauges();
-  R.hudT -= dt;
-  if (R.hudT <= 0 && G) { updateHUD(); R.hudT = 0.1; }
-  if (G) hintTick(dt);
-}
-// ---------- touch controls ----------
-function setupTouch() {
-  if (!('ontouchstart' in window) && !(navigator.maxTouchPoints > 0)) return;
-  const pad = document.createElement('div'); pad.id = 'touch';
-  const btn = [['KeyA', '\u25C0', 'l1'], ['KeyD', '\u25B6', 'l2'], ['PitchUp', '\u25B2', 'l3'], ['PitchDown', '\u25BC', 'l4'], ['KeyG', 'GUIDE', 't9'], ['KeyW', 'THR', 'r1'], ['KeyS', 'REV', 'r4'], ['Space', 'FIRE', 'r2'], ['KeyL', 'L', 'r3'],
-    ['KeyM', 'MAP', 't1'], ['KeyT', 'TGT', 't2'], ['KeyZ', 'PRO', 't3'], ['KeyX', 'RET', 't4'], ['KeyC', 'KILL', 't5'], ['Comma', '\u00AB', 't6'], ['Period', '\u00BB', 't7'], ['Escape', '\u2630', 't8']];
-  for (const [k, label, pos] of btn) {
-    const b = document.createElement('button'); b.textContent = label; b.className = 'tb ' + pos;
-    b.addEventListener('pointerdown', e => { e.preventDefault(); AU.init(); if (R.mode === 'flight' || (k === 'Escape' && R.mode === 'station')) { R.keys[k] = true; if (k === 'Escape' && R.mode === 'station') showPause(); else flightKey(k, e); } });
-    const up = e => { e.preventDefault(); R.keys[k] = false; };
-    b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('pointerleave', up);
-    pad.appendChild(b);
-  }
-  $('hud').appendChild(pad);
-  document.body.classList.add('touch');
-}
-setupTouch();
-// ---------- boot ----------
-loadSettings();
-showTitle();
-requestAnimationFrame(frame);
-// debug handle for testing
-window.DV = { get G() { return G; }, R, SYSTEMS, LOCS, setStage, enterSystem, placeAtLoc, doDock, undock, analyzeOrbit };
+  main();
+})();
