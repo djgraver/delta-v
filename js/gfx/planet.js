@@ -38,7 +38,7 @@
     for (let i = 0; i < 230; i++) { const px = r() * size, py = r() * size, m = Math.pow(1 - r() * .985, -.55); T.push([px, py, m]); }
     for (const [x, y, m] of T) { const n = 26 * m * m, R = 1.1 + 1.9 * m; for (let k = 0; k < n; k++) { const a = r() * DV.TAU, q = R * Math.pow(r(), 1.1) * (.7 + .6 * r()) * (1 + .35 * Math.sin(a * 3 + m * 9)); add(x + Math.cos(a) * q, y + Math.sin(a) * q, .10 + .55 * Math.pow(r(), 3)); } add(x, y, .8 * m); }
     for (let i = 0; i < T.length; i++) { const D = T.map((t, j) => { let dx = t[0] - T[i][0], dy = t[1] - T[i][1]; dx -= Math.round(dx / size) * size; dy -= Math.round(dy / size) * size; return [Math.hypot(dx, dy), j, dx, dy]; }).sort((a, b) => a[0] - b[0]);
-      for (let k = 1; k < 4; k++) { const [d, , dx, dy] = D[k]; if (d > size * .13) continue; const bx = (r() - .5) * d * .3, by = (r() - .5) * d * .3; for (let t = 0; t < 1; t += .8 / d) { const q = 4 * t * (1 - t); if (r() < .55) add(T[i][0] + dx * t + bx * q, T[i][1] + dy * t + by * q, .05 + .10 * r()); } } }
+      for (let k = 1; k < 4; k++) { const [d, , dx, dy] = D[k]; if (d > size * .13) continue; const bx = (r() - .5) * d * .3, by = (r() - .5) * d * .3; for (let t = 0; t < 1; t += .8 / d) { const q = 4 * t * (1 - t); if (r() < .55) add(T[i][0] + dx * t + bx * q, T[i][1] + dy * t + by * q, .015 + .05 * r()); } } }
     for (let i = 0; i < size * 5; i++) add(r() * size, r() * size, .10 * r() * r());
     const d = new Uint8Array(size * size * 4); for (let i = 0; i < size * size; i++) { d[i * 4] = Math.min(255, 255 * H[i] / 1.6); d[i * 4 + 3] = 255; }
     const t = new THREE.DataTexture(d, size, size, THREE.RGBAFormat, THREE.UnsignedByteType); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t;
@@ -162,9 +162,9 @@
     if (night > 0.0 && h > 0.0) {
       float grid = max(smoothstep(.90, .99, fract(vS.x / 420.0)), smoothstep(.90, .99, fract(vS.y / 420.0))) ; float fg = smoothstep(9000.0, 1500.0, d);
       float c1 = texture(tCity, vS / 524288.0).r, c2 = texture(tCity, vS.yx / 131072.0 + .37).r; float far = c1 * 1.5 + c2 * .7 + .02; float near = grid * .9 + pow(n8.a, 6.0) * 1.6;
-      float wide = live * smoothstep(.50, .92, reg); float L = max(wide, portC * .8) * mix(far * (.6 + 1.6 * city), near * (.25 + far) * city, fg) * 2.2;
-      vec3 lc = mix(vec3(1.0, .50, .17), vec3(1.0, .78, .50), smoothstep(.4, .9, n17.a + .3 * n11.r));
-      col += lc * L * night * .20;
+      float wide = live * smoothstep(.60, .98, reg); float L = max(wide, portC * .8) * mix(far * (.6 + 1.6 * city), near * (.25 + far) * city, fg) * 2.2;
+      vec3 lc = mix(vec3(1.0, .60, .28), vec3(1.0, .84, .62), smoothstep(.4, .9, n17.a + .3 * n11.r));
+      col += lc * (L * .45 + L * L * .9) * night * .20;
     }
     oCol = vec4(max(col, 0.0), 1.0); gl_FragDepth = log2(vLogZ) * uLogF;
   }`;

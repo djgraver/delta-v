@@ -101,7 +101,12 @@
       if (far > .001) { cl = shellCloud(dir, ts, hs) * far; cd = ts; }
     }
     if (uHasVol > .5) {
-      vec2 px = uClPx; vec4 v = .25 * (texture(tCl, vUv + px) + texture(tCl, vUv - px) + texture(tCl, vUv + vec2(px.x, -px.y)) + texture(tCl, vUv + vec2(-px.x, px.y))); float vd = min(min(texture(tClD, vUv + px).r, texture(tClD, vUv - px).r), min(texture(tClD, vUv + vec2(px.x, -px.y)).r, texture(tClD, vUv + vec2(-px.x, px.y)).r));
+      vec2 px = uClPx; vec4 v = vec4(0.0); { // box four texels wide: cancels the 4x4 dither of the march exactly
+        vec2 x = vUv / px, i = floor(x), f = x - i; vec2 wA = 2.0 - f, wC = 1.0 + f, pA = i - 1.5 + 1.0 / wA, pB = i + .5, pC = i + 1.5 + f / wC;
+        v += texture(tCl, vec2(pA.x, pA.y) * px) * wA.x * wA.y + texture(tCl, vec2(pB.x, pA.y) * px) * wA.y + texture(tCl, vec2(pC.x, pA.y) * px) * wC.x * wA.y;
+        v += texture(tCl, vec2(pA.x, pB.y) * px) * wA.x + texture(tCl, vec2(pB.x, pB.y) * px) + texture(tCl, vec2(pC.x, pB.y) * px) * wC.x;
+        v += texture(tCl, vec2(pA.x, pC.y) * px) * wA.x * wC.y + texture(tCl, vec2(pB.x, pC.y) * px) * wC.y + texture(tCl, vec2(pC.x, pC.y) * px) * wC.x * wC.y; v /= 16.0; }
+      float vd = min(min(texture(tClD, vUv + px).r, texture(tClD, vUv - px).r), min(texture(tClD, vUv + vec2(px.x, -px.y)).r, texture(tClD, vUv + vec2(-px.x, px.y)).r));
       if (v.a > .002) { cd = mix(cd < 1e7 ? cd : vd, vd, v.a / max(v.a + cl.a, .001)); cl = v + cl * (1.0 - v.a); }
     }
     // march, spending samples near the lowest point of the ray where the air is

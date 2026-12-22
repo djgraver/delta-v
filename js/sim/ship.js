@@ -40,6 +40,9 @@
       this.landed = null; this.docked = null; this.dead = null; this.in = { p: 0, y: 0, r: 0, x: 0, u: 0, z: 0, fine: false }; this.sas = 'hold'; this.hold = Q.id(); this.rcsOn = true; this.warp = 0; this.target = null; this.tport = 0; this.node = null;
       this.wind = [0, 0, 0]; this.slosh = null; this.ev = []; this.rail = null; this.maxG = 0; this.f = {}; this.others = []; this.met = null; this.gfelt = 1; this.jets = [0, 0, 0, 0, 0, 0]; this.stick = [0, 0, 0]; this.dv = 0;
     }
+    // heaviest propellant load the air engines can still land with, and a valve to get there
+    get landFuel() { const s = this.s; return Math.max(3000, s.air.T / (1.72 * G0) - s.dry - this.mono - this.cargo); }
+    dump() { this.dumpTo = Math.min(this.landFuel * .97, this.fuel); }
     get mass() { return this.s.dry + this.fuel + this.mono + this.cargo; }
     get up() { return V.norm(this.r); }
     get alt() { return V.len(this.r) - this.body.R; }
@@ -93,6 +96,7 @@
       const V0 = V.len(va), qd = .5 * rho * V0 * V0, vb = Q.inv(this.q, va), mach = V0 / a0; F.rho = rho; F.q = qd; F.mach = mach; F.V = V0;
       const n = V0 > .1 ? V.mul(vb, 1 / V0) : [0, 1, 0]; F.aoa = Math.acos(clamp(n[1], -1, 1)); F.wb = n;
       // engines
+      if (this.dumpTo != null) { this.fuel = Math.max(this.dumpTo, this.fuel - s.fuel * .02 * dt); if (this.fuel <= this.dumpTo || this.landed || this.docked) { this.dumpTo = null; this.event('dumped'); } }
       const e = engine(s, this.mode, rho, mach); let T = this.landed && this.thr < .02 ? 0 : e.T * this.thr; if (this.fuel <= 0) T = 0; const mdot = T / (e.isp * G0); if (T > 0) { this.fuel = Math.max(0, this.fuel - mdot * dt); if (this.fuel === 0) { this.event('flameout', { fuel: true }); this.thr = 0; } } F.T = T; F.k = e.k; F.Tmax = e.T; F.isp = e.isp;
       const nose = Q.rot(this.q, [0, 1, 0]); let fb = [0, 0, 0], tq = [0, 0, 0];
       // ---- aerodynamic force in body axes ----
@@ -122,7 +126,7 @@
       if (!this.docked && !this.landed) {
         const al = V.mul([tq[0] / Ip, tq[1] / Ir, tq[2] / Ip], 1), A = [AP, AR, AP], u = [0, 0, 0]; for (let i = 0; i < 3; i++) { const need = (wd[i] - this.w[i]) / Math.max(dt, .05) * (this.sas === 'off' ? 1 : .85) - al[i]; u[i] = this.sas === 'off' && Math.abs(wc[i]) < .02 ? 0 : clamp(need, -A[i], A[i]); if (this.sas === 'off' && Math.abs(wc[i]) > .02) u[i] = wc[i] * A[i] * fine; this.w[i] += (u[i] + al[i]) * dt; }
         // free liquid in the hold keeps moving after the ship stops
-        if (this.slosh) { const S = this.slosh, k = 1.1, c = .10, an = [-(fb[0]) / m, 0, -(fb[2]) / m]; for (const i of [0, 2]) { const acc = -k * S.x[i] - c * S.v[i] + an[i] * .5 - u[2 - i] * (i ? 1 : -1) * 3; S.v[i] += acc * dt; S.x[i] = clamp(S.x[i] + S.v[i] * dt, -1.6, 1.6); } const g = S.m / m; this.w[0] += S.x[2] * g * .30 * dt * (T / m + .4); this.w[2] -= S.x[0] * g * .30 * dt * (T / m + .4); }
+        if (this.slosh) { const S = this.slosh, k = 1.1, c = .10, an = [-(fb[0]) / m, 0, -(fb[2]) / m]; for (const i of [0, 2]) { const acc = -k * S.x[i] - c * S.v[i] + an[i] * .5 - u[2 - i] * (i ? 1 : -1) * 1.2; S.v[i] += acc * dt; S.x[i] = clamp(S.x[i] + S.v[i] * dt, -1.6, 1.6); } const g = S.m / m; this.w[0] += S.x[2] * g * .030 * dt * (T / m + 2); this.w[2] -= S.x[0] * g * .030 * dt * (T / m + 2); this.v = V.add(this.v, Q.rot(this.q, [g * (k * S.x[0] + c * S.v[0]) * dt, 0, g * (k * S.x[2] + c * S.v[2]) * dt])); }
         this.stick = [u[0] / AP, u[1] / AR, u[2] / AP]; if (au && qd < 2500) { const use = (Math.abs(u[0]) + Math.abs(u[2])) * Ip / (s.len * .42) * .10 + Math.abs(u[1]) * Ir / s.rad * .06; this.mono = Math.max(0, this.mono - use / (270 * G0) * dt * clamp(1 - (tG + tF) / (tR + tG + tF + 1), 0, 1)); }
         const wl = V.len(this.w); if (wl > 1e-9) this.q = Q.norm(Q.mul(this.q, Q.axis(V.mul(this.w, 1 / wl), wl * dt)));
       }
@@ -213,7 +217,7 @@
       else if (V.len(this.r) > S.soi * 1.01) { this.r = V.add(this.r, DV.bodyPos(S, this.t)); this.v = V.add(this.v, DV.bodyVel(S, this.t)); this.body = DV.BODIES.veyra; this.warp = Math.min(this.warp, 5); this.event('soi', { body: 'veyra' }); }
     }
     save() { const o = {}; for (const k of ['t', 'r', 'v', 'q', 'w', 'fuel', 'mono', 'cargo', 'mode', 'gear', 'gearCmd', 'hull', 'tb', 'tt', 'landed', 'docked', 'sas', 'met', 'maxG', 'wind', 'slosh', 'dv', 'tport']) o[k] = JSON.parse(JSON.stringify(this[k] === undefined ? null : this[k])); o.body = this.body.id; o.target = this.target ? this.target.id : null; return o; }
-    load(o) { for (const k in o) if (k !== 'body' && k !== 'target') this[k] = JSON.parse(JSON.stringify(o[k])); this.body = DV.BODIES[o.body]; this.thr = 0; this.warp = 0; this.dead = null; this.rail = null; this.node = null; this.hold = this.q.slice(); this.f = {}; this.ev = []; this.gfelt = 0; }
+    load(o) { for (const k in o) if (k !== 'body' && k !== 'target') this[k] = JSON.parse(JSON.stringify(o[k])); this.body = DV.BODIES[o.body]; this.thr = 0; this.warp = 0; this.dead = null; this.rail = null; this.node = null; this.dumpTo = null; this.hold = this.q.slice(); this.f = {}; this.ev = []; this.gfelt = 0; }
   }
   // sphere (c, r) against a station solid; returns push-out normal and depth
   function solid(o, c, r) {

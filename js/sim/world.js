@@ -24,7 +24,7 @@
 
   // the sun is far enough away to be a direction; it creeps round once a year
   const YEAR = 365.25 * DAY;
-  const sunDir = t => { const L = 0.62 + TAU * t / YEAR, ob = 20 * DEG; const s = Math.sin(L); return V.norm([Math.cos(L), s * Math.cos(ob), s * Math.sin(ob)]); };
+  const sunDir = t => { const L = 0.62 + 2.712 + TAU * t / YEAR, ob = 20 * DEG; const s = Math.sin(L); return V.norm([Math.cos(L), s * Math.cos(ob), s * Math.sin(ob)]); };
 
   const PORTS = {
     halden: { id: 'halden', name: 'Port Halden', body: veyra, lat: 25.0, lon: 8.06, elev: 14, az: 90, r0: 1900, r1: 6500, blurb: 'Coastal launch complex under the Marr Range. Open ocean to the east.' },

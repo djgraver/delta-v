@@ -152,6 +152,7 @@
   };
 
   DV.V = V; DV.Q = Q; DV.Orbit = Orbit;
+  DV.clock = s => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, p = x => String(x).padStart(2, '0'); return h >= 24 ? Math.floor(h / 24) + 'd ' + p(h % 24) + ':' + p(m) : h ? h + ':' + p(m) + ':' + p(s % 60) : p(m) + ':' + p(s % 60); };
   DV.TAU = TAU; DV.clamp = clamp; DV.lerp = lerp; DV.smooth = smooth; DV.wrapPi = wrapPi; DV.wrap2Pi = wrap2Pi;
   DV.rng = function (seed) { let s = seed >>> 0 || 1; return () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
 })(typeof globalThis !== 'undefined' ? globalThis : window);
