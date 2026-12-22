@@ -69,7 +69,7 @@
 
     // ---------- attitude ball with speed and height ----------
     flight(o) {
-      const g = this.g, s = this.s, sim = o.sim, W = this.w, H = this.h, R = (this.small ? 74 : 84) * s, cx = W / 2, cy = H - R - (this.small ? 12 : 24) * s, D = this.D, up = sim.up, B = sim.body, sm = this.small;
+      const g = this.g, s = this.s, sim = o.sim, W = this.w, H = this.h, R = (this.small ? 74 : 84) * s, cx = W / 2, cy = H - R - (this.small ? 12 : 24) * s - (this.small && H > W && document.body.classList.contains('touch') ? 156 : 0), D = this.D, up = sim.up, B = sim.body, sm = this.small;
       const ub = Q.inv(sim.q, up), n = V.norm(V.perp([0, 0, 1], up)), e = V.cross(n, up), nb = Q.inv(sim.q, n), eb = Q.inv(sim.q, e); this.ball = { cx, cy, R };
       g.save(); g.beginPath(); g.roundRect(cx - R - 164 * s, cy - 48 * s, 2 * R + 328 * s, 96 * s, 12 * s); g.arc(cx, cy, R + 21 * s, 0, TAU); g.fillStyle = K.glass; g.fill(); g.restore();
       g.save(); g.beginPath(); g.arc(cx, cy, R, 0, TAU); g.clip(); g.translate(cx, cy);
@@ -115,7 +115,7 @@
     // ---------- approach scope: docking offset, entry miss, or landing plan view ----------
     scope(o) {
       const sim = o.sim, g = this.g, s = this.s, sm = this.small, R = (sm ? 46 : 62) * s; if (sim.landed || sim.docked || sim.dead) return; const T = sim.targetState(); let kind = null; const c = o.cue || {}; if (T && T.port && this.D.dist < 2500) kind = 'dock'; else if (o.phase === 'entry' || o.phase === 'land') kind = o.phase; if (!kind) return;
-      const w = 236 * s, h = 168 * s, x = sm ? this.w - R * 2 - 30 : this.w - w - 16 * s, y = sm ? 70 : this.h - h - (166 + 26) * s, cx = sm ? this.w - R - 14 : x + 74 * s, cy = sm ? 70 + R : y + h / 2 + 6 * s; if (!sm) this.panel(x, y, w, h); else { g.fillStyle = K.glass; g.beginPath(); g.arc(cx, cy, R + 6, 0, TAU); g.fill(); }
+      const w = 236 * s, h = 168 * s, x = sm ? this.w - R * 2 - 30 : this.w - w - 16 * s, y = sm ? 92 : this.h - h - (166 + 26) * s, cx = sm ? this.w - R - 14 : x + 74 * s, cy = sm ? 92 + R : y + h / 2 + 6 * s; if (!sm) this.panel(x, y, w, h); else { g.fillStyle = K.glass; g.beginPath(); g.arc(cx, cy, R + 6, 0, TAU); g.fill(); }
       g.strokeStyle = 'rgba(232,237,240,.28)'; g.lineWidth = 1; for (const k of [1, .5]) { g.beginPath(); g.arc(cx, cy, R * k, 0, TAU); g.stroke(); } this.line([cx - R, cy, cx + R, cy]); this.line([cx, cy - R, cx, cy + R]); const row = (l, v, i, col) => { if (sm) return; const yy = y + (34 + i * 28.5) * s; this.text(l, x + w - 12 * s, yy - 11 * s, 9.5 * s, K.dim, 'right'); this.text(v, x + w - 12 * s, yy + 2 * s, 13 * s, col || K.w, 'right', F.n); }; const lg = (v, full) => { const a = Math.abs(v); return Math.sign(v) * R * clamp(Math.log10(1 + a * 9 / full), 0, 1); };
       if (kind === 'dock') {
         if (!sm) this.text('DOCKING', x + 12 * s, y + 18 * s, 10.5 * s, K.dim); const tip = V.mad(sim.r, sim.nose(), sim.s.nose), e = V.sub(tip, T.pp), ax = V.dot(e, T.n), lt = V.perp(e, T.n), b = Q.inv(sim.q, V.neg(lt)), L = V.len(lt), vt = V.sub(V.add(sim.v, V.cross(Q.rot(sim.q, sim.w), V.mul(sim.nose(), sim.s.nose))), T.pv), cl = -V.dot(vt, T.n), ang = Math.acos(clamp(-V.dot(sim.nose(), T.n), -1, 1)) * R2D, vb = Q.inv(sim.q, vt); const sz = Math.max(Math.abs(ax), L * (ax < 0 ? 1 : .7)), full = sz < 12 ? 2 : sz < 60 ? 12 : 120; const f = R / full, px = clamp(b[0] * f, -R, R), py = clamp(-b[2] * f, -R, R); g.fillStyle = 'rgba(125,240,162,.13)'; g.beginPath(); g.arc(cx, cy, Math.max(3, .34 * f), 0, TAU); g.fill();

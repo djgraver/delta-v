@@ -19,7 +19,7 @@
     G.toTitle = () => {
       G.mode = 'title'; G.F = null; G.ap = null; G.steer = false; const s = G.sim = new DV.Sim(DV.makeStats('wren')), st = DV.STATIONS.halden_orb, sunUp = t => V.dot(V.norm(DV.Orbit.at(st.orbit, t).r), DV.sunDir(t)); s.others = Object.values(DV.STATIONS); let t = 8000; for (let i = 0; i < 4000; i++, t += 20) { const m = sunUp(t); if (Math.abs(m - .42) < .01 && sunUp(t + 20) > m) break; }
       s.t = t; const X = DV.stationState(st, t), u = V.norm(X.r), d = V.rot(V.norm(V.perp(DV.sunDir(t), u)), u, -1.75), r = V.norm(V.cross(d, u)), tall = stage.w < stage.h, off = tall ? [-58, 16, 4] : [-45, 13, -15], at = (o, p) => V.add(o, V.add(V.mul(d, p[0]), V.add(V.mul(u, p[1]), V.mul(r, p[2])))); const cam = at(X.r, tall ? [-250, 4, -6] : [-205, 6, -57]); s.r = V.sub(cam, at([0, 0, 0], off)); s.v = X.v.slice(); s.q = DV.Q.look(V.norm(at([0, 0, 0], [1, .12, -.62])), V.norm(at([0, 0, 0], [-.7, 1, 0]))); s.mode = 'vac'; s.hold = s.q.slice();
-      stage.clearFx(); stage.stillExp = true; stage.cam.mode = 'free'; const T0 = stage.time; stage.cam.free = (q, T) => { const a = (T - T0) * .05, w = 1.6 * Math.sin(a); return { pos: at(V.add(q.r, at([0, 0, 0], off)), [Math.sin(a * .7) * 2, Math.sin(a * 1.3) * .8, w]), look: at([0, 0, 0], [1, tall ? -.1 : -.2, 0]), fov: tall ? 52 : 40 }; }; ui.title();
+      stage.clearFx(); stage.stillExp = true; stage.cam.mode = 'free'; const T0 = stage.time; stage.cam.free = (q, T) => { const a = (T - T0) * .05, w = 1.6 * Math.sin(a); return { pos: at(V.add(q.r, at([0, 0, 0], off)), [Math.sin(a * .7) * 2, Math.sin(a * 1.3) * .8, w]), look: at([0, 0, 0], [1, tall ? -.30 : -.2, 0]), fov: tall ? 56 : 40 }; }; ui.title();
     };
 
     // ---------- input ----------
