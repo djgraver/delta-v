@@ -21,6 +21,13 @@
   function afterNode(sim, node) { const s = Orbit.at(sim.orbit(), node.t - sim.t); return Orbit.from(s.r, V.add(s.v, node.dv), sim.body.mu); }
   function burnTime(sim, dv) { const e = DV.engineAt(sim.s, sim.mode === 'air' ? 'vac' : sim.mode, sim.f.rho || 0, 0), ve = e.isp * 9.80665, m = sim.mass; return e.T > 1 ? m * ve / e.T * (1 - Math.exp(-dv / ve)) : Infinity; }
 
+  // Long burns cover a real arc of the orbit, so the leftover velocity is re-aimed during the burn at the point the
+  // planned path was going to reach (Lambert steering, as flown on real upper stages).
+  function steerBurn(sim, n) {
+    if (!n.goal || !n.lit || sim.t - (n.st || 0) < .4) return; n.st = sim.t; const L = lambert(sim.r, n.goal.r, n.goal.t - sim.t, sim.body.mu, n.goal.W); if (!L) return; const d = V.sub(L.v1, sim.v); if (V.len(d) < V.len(n.left) * 1.6 + 8 && V.len(d) > .2) n.left = d;
+  }
+  const aimAt = (sim, n, t) => { const s = Orbit.at(sim.orbit(), n.t - sim.t), o = Orbit.from(s.r, V.add(s.v, n.dv), sim.body.mu), dn = t - n.t; n.goal = { r: Orbit.at(o, dn).r, t, W: o.W }; return n; };
+
   // ---------- closest approach between two orbits over the next `span` seconds ----------
   function closest(o1, t1, o2, t2, t, span) {
     const f = x => V.dist(Orbit.at(o1, x - t1).r, Orbit.at(o2, x - t2).r); let bi = 0, bd = 1e18; const N = 160; for (let i = 0; i <= N; i++) { const d = f(t + span * i / N); if (d < bd) { bd = d; bi = i; } }
@@ -38,11 +45,11 @@
       const syn = Math.abs(TAU / (o.n - T.orbit.n)), th = Math.PI * Math.sqrt(Math.pow((o.a + T.orbit.a) / 2, 3) / mu), span = Math.min(syn * 1.05, 40 * o.T) + o.T; let best = null; const lead = 75; const ev = (tb, tf) => { const s = Orbit.at(o, tb), q = Orbit.at(T.orbit, sim.t + tb + tf - tt), L = lambert(s.r, q.r, tf, mu, o.W); if (!L) return null; const d1 = V.sub(L.v1, s.v), a = V.len(d1), b = V.len(V.sub(q.v, L.v2)); const oo = Orbit.from(s.r, L.v1, mu); if (oo.rp < sim.body.R + (sim.body.atm ? 125e3 : 12e3) && tf > 0) { const nu1 = oo.nu, end = nu1 + L.dn; if (nu1 < 0 || end > TAU) if (oo.rp < sim.body.R + (sim.body.atm ? 110e3 : 9e3)) return null; } return { tb, tf, d1, c: a + b * .85 + tb * 1.2e-3, s, a, b }; };
       const nb = Math.min(420, Math.ceil(span / (o.T / 36))); for (let i = 0; i < nb; i++) { const tb = lead + span * i / nb; for (let k = 0; k < 9; k++) { const e = ev(tb, th * (.62 + .055 * k)); if (e && (!best || e.c < best.c)) best = e; } } if (!best) return null;
       let hb = span / nb, hf = th * .055; for (let it = 0; it < 26; it++) { let imp = false; for (const [a, b] of [[hb, 0], [-hb, 0], [0, hf], [0, -hf]]) { const e = best.tb + a > lead * .8 ? ev(best.tb + a, best.tf + b) : null; if (e && e.c < best.c) { best = e; imp = true; } } if (!imp) { hb *= .5; hf *= .5; } }
-      const n = makeNode(sim, sim.t + best.tb, toFrame(best.d1, frame(best.s.r, best.s.v)), 'Transfer to ' + T.name); n.arrive = n.t + best.tf; n.vrel = best.b; return n;
+      const n = makeNode(sim, sim.t + best.tb, toFrame(best.d1, frame(best.s.r, best.s.v)), 'Transfer to ' + T.name); n.arrive = n.t + best.tf; n.vrel = best.b; return aimAt(sim, n, n.arrive);
     },
     // aim beside the station, square to the arrival velocity, so that a late braking burn slides past instead of into it
     correct(sim) {
-      const T = sim.target; if (!T || !T.orbit || T.body !== sim.body) return null; const o = sim.orbit(), ca = closest(o, sim.t, T.orbit, 0, sim.t + 60, Math.min(o.T || 9000, 9000)), lead = 45, off = T.R + 190, tf = ca.t - sim.t - lead; if (tf < 120) return null;
+      const T = sim.target; if (!T || !T.orbit || T.body !== sim.body) return T && (T.id === 'sable' || T.body && T.body.id === 'sable') ? PLAN.midcourse(sim) : PLAN.trim(sim); const o = sim.orbit(), ca = closest(o, sim.t, T.orbit, 0, sim.t + 60, Math.min(o.T || 9000, 9000)), lead = 45, off = T.R + 190, tf = ca.t - sim.t - lead; if (tf < 120) return null;
       const s1 = Orbit.at(o, ca.t - sim.t), q1 = Orbit.at(T.orbit, ca.t), vr = V.sub(s1.v, q1.v), up = V.norm(q1.r), side = V.norm(V.len(vr) > 1 ? V.perp(up, V.norm(vr)) : up); const aim = q => V.mad(q.r, side, -off); let best = null; const s = Orbit.at(o, lead);
       for (let k = -6; k <= 6; k++) { const f = tf * (1 + k * .02), q = Orbit.at(T.orbit, sim.t + lead + f), L = lambert(s.r, aim(q), f, sim.body.mu, o.W); if (!L) continue; const d = V.sub(L.v1, s.v), c = V.len(d); if (!best || c < best.c) best = { c, d, f }; } if (!best || best.c < .05) return null; const n = makeNode(sim, sim.t + lead, toFrame(best.d, frame(s.r, s.v)), 'Course correction'); n.arrive = n.t + best.f; return n;
     },
@@ -71,11 +78,23 @@
       const o = sim.orbit(), M = DV.BODIES.sable, mu = sim.body.mu; if (sim.body.id !== 'veyra' || o.e >= 1) return null; let best = null; const goal = M.R + 110e3;
       const ev = (tb, dv, dn) => { const s = Orbit.at(o, tb), f = frame(s.r, s.v), oo = Orbit.from(s.r, V.add(s.v, fromFrame([dv, dn, 0], f)), mu); if (oo.ra < M.orbit.a * .9 && oo.e < 1) return null; const enc = encounter(oo, sim.t + tb, 6 * 86400); if (!enc) { const ca = closestMoon(oo, sim.t + tb); return { tb, dv, dn, c: 5e7 + ca }; } return { tb, dv, dn, enc, c: Math.abs(enc.o.rp - goal) + (V.dot(enc.o.W, M.orbit.W) > 0 ? 0 : 0) + dv * 20 }; };
       const rp = o.a, vt = Math.sqrt(mu * (2 / rp - 2 / (rp + M.orbit.a))) - Math.sqrt(mu / rp); for (let i = 0; i < 48; i++) for (const k of [0, 25]) { const e = ev(120 + o.T * i / 48, vt + k, 0); if (e && (!best || e.c < best.c)) best = e; } if (!best) return null; let h = [o.T / 48, 12, 12]; for (let it = 0; it < 90; it++) { let imp = false; for (let a = 0; a < 3; a++) for (const sg of [-1, 1]) { const p = [best.tb, best.dv, best.dn]; p[a] += sg * h[a]; if (p[0] < 90) continue; const e = ev(...p); if (e && e.c < best.c) { best = e; imp = true; } } if (!imp) h = h.map(x => x * .55); if (h[1] < 1e-4) break; }
-      const n = makeNode(sim, sim.t + best.tb, [best.dv, best.dn, 0], 'Injection to Sable'); n.enc = best.enc; return n;
+      const n = makeNode(sim, sim.t + best.tb, [best.dv, best.dn, 0], 'Injection to Sable'); n.enc = best.enc; if (n.enc) aimAt(sim, n, n.enc.t); return n;
+    },
+    // small burn now that moves periapsis to a chosen radius, for the least delta-v
+    trim(sim, rp) {
+      const o = sim.orbit(), B = sim.body; rp = rp || B.R + (B.atm ? 200e3 : 110e3); const lead = 60, s = Orbit.at(o, lead), f = frame(s.r, s.v); let best = null; if (V.dot(s.r, s.v) > 0 && o.e >= 1) return null;
+      for (let k = 0; k < 24; k++) { const a = k * TAU / 24, u = fromFrame([Math.cos(a), 0, Math.sin(a)], f), g = x => Orbit.from(s.r, V.mad(s.v, u, x), B.mu).rp - rp; const g0 = g(0); let hi = .5; while (hi < 900 && g(hi) * g0 > 0) hi *= 1.6; if (hi >= 900) continue; let lo = 0; for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (g(m) * g0 > 0) lo = m; else hi = m; } if (!best || hi < best.x) best = { x: hi, a }; }
+      return best && best.x > .05 ? makeNode(sim, sim.t + lead, [best.x * Math.cos(best.a), 0, best.x * Math.sin(best.a)], 'Trim periapsis to ' + Math.round((rp - B.R) / 1000) + ' km') : null;
+    },
+    // correction on the way to Sable
+    midcourse(sim) {
+      const o = sim.orbit(), M = DV.BODIES.sable; if (sim.body.id !== 'veyra') return PLAN.trim(sim); const goal = M.R + 110e3, lead = 90, s = Orbit.at(o, lead), f = frame(s.r, s.v), t0 = sim.t + lead;
+      const ev = a => { const oo = Orbit.from(s.r, V.add(s.v, fromFrame(a, f)), sim.body.mu), enc = encounter(oo, t0, 8 * 86400); return { a, enc, c: (enc ? Math.abs(enc.o.rp - goal) : 5e7 + closestMoon(oo, t0)) + V.len(a) * 3000 }; };
+      let best = ev([0, 0, 0]), h = 8; for (let it = 0; it < 120 && h > 1e-4; it++) { let imp = false; for (let i = 0; i < 3; i++) for (const g of [-1, 1]) { const p = best.a.slice(); p[i] += g * h; const e = ev(p); if (e.c < best.c) { best = e; imp = true; } } h *= imp ? 1.15 : .5; } if (!best.enc || V.len(best.a) < .05) return null; const n = makeNode(sim, t0, best.a, 'Course correction'); n.enc = best.enc; return n;
     },
     // from Sable orbit back to an entry corridor at Veyra
     home(sim) {
-      const o = sim.orbit(), M = sim.body, mu = M.mu, P = DV.BODIES.veyra; if (M.id !== 'sable' || o.e >= 1) return null; const goal = P.R + 58e3; let best = null;
+      const o = sim.orbit(), M = sim.body, mu = M.mu, P = DV.BODIES.veyra; if (M.id !== 'sable' || o.e >= 1) return null; const goal = P.R + 200e3; let best = null;
       const ev = (tb, dv) => { const s = Orbit.at(o, tb), f = frame(s.r, s.v), oo = Orbit.from(s.r, V.mad(s.v, f.p, dv), mu); if (oo.e <= 1) return null; const nu = Orbit.nuAtRadius(oo, M.soi); if (nu == null) return null; const te = Orbit.timeToNu(oo, nu), e = Orbit.at(oo, te), T = sim.t + tb + te, h = Orbit.from(V.add(e.r, DV.bodyPos(M, T)), V.add(e.v, DV.bodyVel(M, T)), P.mu); return { tb, dv, h, c: Math.abs(h.rp - goal) + dv * 60 }; };
       const ve = Math.sqrt(2 * mu / o.a) - Math.sqrt(mu / o.a); for (let i = 0; i < 120; i++) for (const k of [40, 90, 160, 240, 330]) { const e = ev(90 + o.T * i / 120, ve + k); if (e && (!best || e.c < best.c)) best = e; } if (!best) return null; let h = [o.T / 120, 20]; for (let it = 0; it < 80; it++) { let imp = false; for (let a = 0; a < 2; a++) for (const g of [-1, 1]) { const p = [best.tb, best.dv]; p[a] += g * h[a]; if (p[0] < 60) continue; const e = ev(...p); if (e && e.c < best.c) { best = e; imp = true; } } if (!imp) h = h.map(x => x * .55); if (h[1] < 1e-4) break; } const n = makeNode(sim, sim.t + best.tb, [best.dv, 0, 0], 'Departure for Veyra'); n.home = best.h; return n;
     }
@@ -94,8 +113,13 @@
     { const r = V.len(sim.r), vc = Math.sqrt(B.mu / r); if (W) { const pr = V.cross(W, up); const cr = V.dot(up, W) * r, vh = V.perp(sim.v, up); const want = V.add(V.mul(pr, vc), V.mul(W, clamp(-cr / 260, -260, 260))); hz = V.norm(V.perp(V.sub(want, vh), up)); if (V.dot(hz, pr) < .2) hz = pr; } else { const az = 90 * D2R, n = V.norm(V.perp([0, 0, 1], up)), e = V.cross(n, up); hz = V.add(V.mul(n, Math.cos(az)), V.mul(e, Math.sin(az))); const h = V.perp(sim.v, up); if (V.len(h) > 900) hz = V.norm(h); } }
     const D = { hz, up }; const mk = pit => V.add(V.mul(hz, Math.cos(pit)), V.mul(up, Math.sin(pit)));
     const pe = o.rp - B.R, ap = o.ra - B.R; D.ap = ap; D.pe = pe;
-    if (!B.atm) { // vacuum ascent
-      const hp = 15e3; if (pe > 9e3 && ap > 0) { D.done = true; return D; } const T = sim.f.Tmax / sim.mass || g * 2; let pit; if (alt - (sim.f.gh || 0) < 350) { pit = Math.PI / 2; D.text = 'Straight up to clear the terrain'; } else { const vzT = clamp((hp - (alt - (sim.f.gh || 0))) / 32, -20, 85), need = g - V.len2(V.perp(sim.v, up)) / V.len(sim.r) + (vzT - vz) / 7; pit = Math.asin(clamp(need / Math.max(T, .1), -.2, .96)); D.text = 'Pitch over and build speed along the surface'; } D.dir = mk(pit); D.pit = pit; D.mode = 'pulse'; D.thr = 1; return D; }
+    if (!B.atm) { // vacuum ascent: clear the terrain, build speed sideways, coast to the top, round it off
+      const hp = goal && goal.alt || 30e3, agl = alt - (sim.f.gh || 0), acc = sim.s.vac.T / sim.mass, A = sim.asc = sim.asc && sim.asc.t0 === sim.met ? sim.asc : { t0: sim.met, coast: false }; if (pe > 12e3) { D.done = true; D.text = 'Stable orbit'; return D; } D.mode = 'vac'; let pit;
+      if (ap >= hp && agl > 800) A.coast = true; if (A.coast && ap < hp * .6 && !A.burn) A.coast = false;
+      if (!A.coast) { if (agl < 260) { pit = Math.PI / 2; D.text = 'Straight up to clear the terrain'; } else { const vt = clamp((hp * .55 - agl) / 45, 25, 90), need = g - V.len2(V.perp(sim.v, up)) / V.len(sim.r) + (vt - vz) / 8; pit = Math.asin(clamp(need / acc, -.1, .9)); D.text = 'Pitch over and build speed along the surface'; } D.dir = mk(pit); D.pit = pit; D.thr = 1; return D; }
+      const vA = Math.sqrt(Math.max(0, B.mu * (2 / o.ra - 1 / o.a))), vC = Math.sqrt(B.mu / o.ra), tb = Math.max(0, vC - vA) / acc, tA = o.tAp > o.T / 2 ? o.tAp - o.T : o.tAp; if (tA > tb * .55 + 2 && !A.burn) { D.thr = 0; D.dir = mk(0); D.pit = 0; D.text = 'Engines off. Coast to apoapsis, burn in ' + Math.max(0, Math.round(tA - tb * .5)) + ' s'; return D; }
+      A.burn = true; const geff = g - V.len2(V.perp(sim.v, up)) / V.len(sim.r); pit = Math.asin(clamp((geff - vz / 40) / acc, -.4, .6)); D.thr = 1; D.pit = pit; D.dir = mk(pit); D.text = 'Burn at the horizon until the orbit closes'; return D;
+    }
     const air = DV.engineAt(sim.s, 'air', sim.f.rho || 1.225, sim.f.mach || 0), aA = air.T / sim.mass; let pit;
     const h = alt / 1000;
     if (pe > 128e3) { D.done = true; D.text = 'Stable orbit'; return D; }
@@ -126,5 +150,5 @@
   }
   function impact(sim, o) { const B = sim.body, ob = sim.orbit(); if (B.atm ? ob.rp > B.R + 85e3 : ob.rp > B.R + 8000) return null; return fly(sim, sim.r, sim.v, sim.t, B.atm ? o : null); }
 
-  DV.Nav = { lambert, frame, toFrame, fromFrame, makeNode, afterNode, burnTime, closest, planes, PLAN, encounter, director, impact, fly };
+  DV.Nav = { lambert, frame, toFrame, fromFrame, makeNode, afterNode, burnTime, closest, planes, PLAN, encounter, director, impact, fly, steerBurn };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

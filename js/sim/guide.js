@@ -8,7 +8,7 @@
   // ---------- a planned burn ----------
   Guide.burn = function (sim) {
     const n = sim.node; if (!n) return null; const bt = Nav.burnTime(sim, V.len(n.left)), ign = n.t - (n.lit ? 0 : bt / 2) - sim.t, left = V.len(n.left), dir = V.norm(n.left), err = V.angle(sim.nose(), dir);
-    const c = { dir, bt, ign, left, err, sas: 'node' }; const acc = (sim.f.Tmax || 1) / sim.mass;
+    const c = { dir, bt, ign, left, err, sas: 'node' }; Nav.steerBurn(sim, n); const acc = (sim.f.Tmax || 1) / sim.mass;
     if (n.least == null || left < n.least) n.least = left; c.done = left < .05 || (n.lit && left > n.least + .15 && n.least < 3);
     if (c.done) { c.thr = 0; c.text = 'Burn complete. Cut engines'; } else if (ign > 0 && !n.lit) { c.thr = 0; c.text = 'Hold the burn marker. Ignition in ' + Math.ceil(ign) + ' s'; } else { c.thr = err < .12 ? clamp(left / acc / 1.6, .015, 1) : 0; c.text = err < .12 ? (left < acc * 3 ? 'Ease off as it runs down' : 'Burn') : 'Turn to the burn marker'; } return c;
   };
@@ -37,8 +37,8 @@
       L.final = true; const vh = V.perp(v, up), wantH = V.mul(H > 1 ? V.mul(hz, 1 / H) : [0, 0, 0], h > 12 && H > 4 ? Math.min(3, H * .16) : 0), ah = V.mul(V.sub(wantH, vh), .9), agl = sim.f.agl == null ? h : sim.f.agl, want = -(1.1 + Math.max(0, agl - 1) * .2), av = clamp((want - vz) * 1.5, -g * .7, amax * .8); let a = V.add(V.mul(up, g + av), V.len(ah) > 2.2 ? V.mul(V.norm(ah), 2.2) : ah); c.dir = V.norm(a); if (agl < 5) c.dir = V.norm(V.lerp(c.dir, up, .6)); c.thr = clamp(V.len(a) / amax, 0, 1); c.vz = vz; c.want = want; c.text = 'Hold ' + (-want).toFixed(1) + ' m/s down, keep her upright'; c.final = true; return c;
     }
     const tgt = V.mad(dr, S.d, 22), aT = V.mul(S.d, B.atm ? 1.6 : .7), gv = V.mul(up, -g), req = t => V.add(V.sub(V.add(V.mul(tgt, 12 / (t * t)), aT), gv), V.mul(v, -6 / t));
-    const D = V.len(tgt), t0 = D / Math.max(sp, 3); let bt = 0, ba = 1e9; for (let k = 0; k < 30; k++) { const t = t0 * (.8 + k * .09), a = V.len(req(t)); if (a < ba) { ba = a; bt = t; } } c.need = ba / amax;
-    if (!L.on) { const lim = B.atm ? .5 : .60; c.need = ba / amax; if (ba > amax * lim && D < sp * sp || h < 150 || L.force) { L.on = true; L.tgo = bt; L.t = sim.t; } else { const r = V.norm(V.neg(v)); c.dir = r; c.thr = 0; c.text = 'Coast. Braking burn when the lamp lights'; c.wait = true; return c; } }
+    const near = V.dot(up, S.d) > .8, D = V.len(tgt), t0 = D / Math.max(sp, 3); let bt = 0, ba = 1e9; for (let k = 0; k < 30; k++) { const t = t0 * (.8 + k * (B.atm ? .09 : .038)), a = V.len(req(t)); if (a < ba) { ba = a; bt = t; } } c.need = ba / amax;
+    if (!L.on) { const lim = B.atm ? .5 : .60; c.need = ba / amax; if (near && (ba > amax * lim || (sim.f.agl == null ? h : sim.f.agl) < 150 || L.force)) { L.on = true; L.tgo = bt; L.t = sim.t; } else { const r = V.norm(V.neg(v)); c.dir = r; c.thr = 0; c.text = 'Coast. Braking burn when the lamp lights'; c.wait = true; return c; } }
     L.tgo -= Math.max(0, sim.t - L.t); L.t = sim.t; if (L.tgo < 4) L.tgo = 4; let a = req(L.tgo); if (V.len(a) > amax * .97 || (L.tgo < bt * .7)) { L.tgo += (bt * 1.03 - L.tgo) * .06; a = req(L.tgo); }
     if (B.atm) { const az = Math.max(1.5, V.dot(a, up)), ah = V.perp(a, up), m = az * .42, l = V.len(ah); a = V.add(V.mul(up, az), l > m ? V.mul(ah, m / l) : ah); }
     c.dir = V.norm(a); c.thr = clamp(V.len(a) / amax, .02, 1); c.tgo = L.tgo; c.text = 'Follow the marker and match the throttle bug'; return c;
