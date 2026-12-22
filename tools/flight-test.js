@@ -1,6 +1,6 @@
 'use strict';
 // Headless flight tests: node tools/flight-test.js ascent|dock|entry|moon|land|home [ship] [cargo kg] [station] [port]
-const path = require('path'), S = path.join(__dirname, '../js/sim/'); for (const f of ['core', 'terrain', 'world', 'ship', 'nav', 'guide']) require(S + f + '.js');
+const path = require('path'), S = path.join(__dirname, '../js/sim/'); for (const f of ['core', 'terrain', 'world', 'ship', 'nav', 'guide']) require(S + f + '.js'); require('../js/game/story.js');
 const DV = globalThis.DV, { V, Q, Nav, Sim, Orbit, Autopilot } = DV, km = x => (x / 1000).toFixed(1); const PLAN = Nav.PLAN;
 const verbose = process.argv.includes('-v');
 function newSim(ship, o) { const s = new Sim(DV.makeStats(ship || 'wren', o && o.up)); s.others = Object.values(DV.STATIONS); s.cargo = o && o.cargo || 0; return s; }
@@ -24,7 +24,7 @@ function coastTo(s, body, max) { const t0 = s.t; s.setSas('hold'); while (s.body
 function moon(s) { s.target = DV.STATIONS.lantern; if (!burn(s, PLAN.moon(s))) return false; for (let i = 0; i < 1800; i++) s.advance(1 / 15); burn(s, PLAN.midcourse(s)); const ok = coastTo(s, 'sable', 8 * 86400); console.log('  ', ok ? 'arrived at Sable' : 'MISSED Sable', orbitText(s), 't', (s.t / 3600).toFixed(1), 'h'); if (!ok) return false; burn(s, PLAN.trim(s)); return burn(s, PLAN.circ(s, 'pe')); }
 module.exports = { newSim, fly, burn, ascent, rendezvous, dock, entry, land, moon, coastTo };
 if (require.main === module) {
-  const a = process.argv.slice(2).filter(x => x !== '-v'), what = a[0] || 'ascent', ship = a[1] || 'wren', cargo = +(a[2] || 2000), st = DV.STATIONS[a[3] || 'halden_orb'], port = a[4] || 'halden', s = newSim(ship, { cargo });
+  const a = process.argv.slice(2).filter(x => x !== '-v'), what = a[0] || 'ascent', ship = a[1] || 'wren', cargo = +(a[2] || 2000), sid = a[3] || 'halden_orb', st = DV.STATIONS[sid] || DV.EXTRA[sid](), port = a[4] || 'halden', s = newSim(ship, { cargo }); if (!DV.STATIONS[sid]) s.others.push(st);
   const inOrbit = st => { s.t = 3e4; s.target = st; const o = Orbit.at(st.orbit, s.t + 40); s.body = st.body; s.r = o.r; s.v = Orbit.at(st.orbit, s.t + 40).v; s.mode = 'vac'; };
   if (what === 'ascent') ascent(s, port, st); if (what === 'dock') { if (ascent(s, port, st)) rendezvous(s); } if (what === 'entry') { inOrbit(st); s.fuel = 4500; entry(s, port); }
   if (what === 'moon') { inOrbit(st); if (moon(s)) land(s, 'pells'); } if (what === 'land') { inOrbit(DV.STATIONS.lantern); land(s, 'pells'); } if (what === 'home') { inOrbit(DV.STATIONS.lantern); if (burn(s, PLAN.home(s)) && coastTo(s, 'veyra', 8 * 86400)) { console.log('  back at Veyra', orbitText(s), 'fuel', km(s.fuel)); burn(s, PLAN.trim(s)); burn(s, PLAN.circ(s, 'pe')); entry(s, 'halden'); } }

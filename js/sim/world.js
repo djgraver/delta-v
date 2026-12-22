@@ -74,8 +74,8 @@
     const su = Math.min(1, Math.sin(lat) / Math.sin(inc)); let u = Math.asin(su); if (o.desc) u = Math.PI - u;
     const dl = Math.atan2(Math.cos(inc) * Math.sin(u), Math.cos(u));
     const lan = th - dl;
-    const M0 = u + o.lead * DEG - TAU / T0 * o.tw;
-    return shaped(Object.assign({ kind: 'station', body: veyra, orbit: Orbit.make({ mu, a, inc, lan, M0 }), window: { port: o.port, tw: o.tw, period: DAY, lead: o.lead } }, o));
+    const ec = o.ecc || 0, ap = o.argp || 0, nu = u + o.lead * DEG - ap, Ea = 2 * Math.atan2(Math.sqrt(1 - ec) * Math.sin(nu / 2), Math.sqrt(1 + ec) * Math.cos(nu / 2)), M0 = Ea - ec * Math.sin(Ea) - TAU / T0 * o.tw;
+    return shaped(Object.assign({ kind: 'station', body: veyra, orbit: Orbit.make({ mu, a, e: ec, argp: ap, inc, lan, M0 }), window: { port: o.port, tw: o.tw, period: DAY, lead: o.lead } }, o));
   }
   const STATIONS = {
     halden_orb: windowStation({ id: 'halden_orb', name: 'Halden Orbital', port: 'halden', perDay: 16, inc: 25.3, lead: 5, tw: 6.55 * 3600, model: 'ring', blurb: 'The front door of Veyra. 389 km up, eighteen crew, two docking ports.' }),
