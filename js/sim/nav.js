@@ -36,6 +36,9 @@
 
   function planes(o, Wt) { const c = V.cross(o.W, Wt), l = V.len(c), inc = Math.asin(clamp(l, 0, 1)) + (V.dot(o.W, Wt) < 0 ? Math.PI / 2 : 0); if (l < 1e-6) return { inc: 0 }; const n = V.mul(c, 1 / l); const nu = Math.atan2(V.dot(n, o.Q), V.dot(n, o.P)); return { inc, an: Orbit.timeToNu(o, nu), dn: Orbit.timeToNu(o, nu + Math.PI), nuA: nu }; }
 
+  // engine for a powered descent: the efficient drive unless the ship is too heavy for it
+  const landMode = sim => sim.body.atm ? 'air' : sim.s.vac.T / sim.mass > 5.2 ? 'vac' : 'pulse';
+
   const PLAN = {
     circ(sim, at) { const o = sim.orbit(), tb = at === 'pe' ? o.tPe : o.tAp; if (!isFinite(tb)) return null; const s = Orbit.at(o, tb), R = V.len(s.r), W = o.W, vc = V.mul(V.cross(W, V.mul(s.r, 1 / R)), Math.sqrt(sim.body.mu / R)); return makeNode(sim, sim.t + tb, toFrame(V.sub(vc, s.v), frame(s.r, s.v)), at === 'pe' ? 'Circularise at periapsis' : 'Circularise at apoapsis'); },
     plane(sim) { const o = sim.orbit(), T = sim.target; if (!T || !T.orbit) return null; const p = planes(o, T.orbit.W); if (p.inc < 2e-4) return null; const k = p.an < 40 ? 'dn' : p.dn < 40 ? 'an' : p.an < p.dn ? 'an' : 'dn', tb = p[k], s = Orbit.at(o, tb), f = frame(s.r, s.v); const u = V.norm(s.r), vh = V.perp(s.v, u), vr = V.sub(s.v, vh), sp = V.len(vh), dir = V.norm(V.cross(T.orbit.W, u)); return makeNode(sim, sim.t + tb, toFrame(V.sub(V.add(vr, V.mul(dir, sp)), s.v), f), 'Match orbital plane'); },
@@ -68,7 +71,7 @@
     },
     // airless descent: drop periapsis to 14 km, one braking distance short of the pad
     descend(sim, T) {
-      const o = sim.orbit(), B = sim.body, rp = B.R + 14e3, acc = sim.s.vac.T / sim.mass, vp0 = Math.sqrt(2 * B.mu / rp - 2 * B.mu / (rp + o.a)), brake = vp0 * vp0 / (2 * acc * .56) / B.R; let best = null; const N = 900, span = Math.min(o.T * 40, 60 * 86400);
+      const o = sim.orbit(), B = sim.body, rp = B.R + 14e3, acc = sim.s[landMode(sim)].T / sim.mass, vp0 = Math.sqrt(2 * B.mu / rp - 2 * B.mu / (rp + o.a)), brake = .82 * vp0 * vp0 / acc / B.R; let best = null; const N = 900, span = Math.min(o.T * 40, 60 * 86400);
       const ev = tb => { const s = Orbit.at(o, tb), f = frame(s.r, s.v), ra = V.len(s.r), vp = Math.sqrt(B.mu * (2 / ra - 2 / (rp + ra))), dv = V.len(s.v) - vp, oo = Orbit.from(s.r, V.mad(s.v, f.p, -dv), B.mu), te = oo.tPe, e = Orbit.at(oo, te), tgt = DV.toInertial(B, T.d, sim.t + tb + te + 200), u = V.norm(e.r), a = Math.atan2(V.dot(tgt, V.cross(oo.W, u)), V.dot(tgt, u)); return { tb, dv, along: DV.wrapPi(a - brake) * B.R, cross: Math.asin(clamp(V.dot(tgt, oo.W), -1, 1)) * B.R }; };
       const m = Math.ceil(span / (o.T / 40)); for (let i = 0; i < Math.min(m, 1600); i++) { const e = ev(90 + i * o.T / 40), k = Math.max(0, Math.abs(e.along) - 250e3) * 2 + Math.max(0, Math.abs(e.cross) - 8e3) * 6 + i * 60; if (!best || k < best.k) { best = e; best.k = k; } } void N;
       for (let it = 0; it < 6; it++) { const e = ev(Math.max(60, best.tb + best.along / ((o.n - B.omega) * B.R))); best = e; if (Math.abs(e.along) < 300) break; } const n = makeNode(sim, sim.t + best.tb, [-best.dv, 0, 0], 'Descent for ' + T.name); n.miss = Math.abs(best.along); n.cross = best.cross; return n;
@@ -150,5 +153,5 @@
   }
   function impact(sim, o) { const B = sim.body, ob = sim.orbit(); if (B.atm ? ob.rp > B.R + 85e3 : ob.rp > B.R + 8000) return null; return fly(sim, sim.r, sim.v, sim.t, B.atm ? o : null); }
 
-  DV.Nav = { lambert, frame, toFrame, fromFrame, makeNode, afterNode, burnTime, closest, planes, PLAN, encounter, director, impact, fly, steerBurn };
+  DV.Nav = { lambert, frame, toFrame, fromFrame, makeNode, afterNode, burnTime, closest, planes, PLAN, encounter, director, impact, fly, steerBurn, landMode };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

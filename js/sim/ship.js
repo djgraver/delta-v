@@ -104,7 +104,7 @@
       fb[1] += T;
       // ---- attitude control ----
       const Ip = m * (s.len * s.len / 13 + s.rad * s.rad / 4), Ir = m * s.rad * s.rad * .55; const au = this.mono > 0 && this.rcsOn ? 1 : 0, gy = s.gyro;
-      const tR = s.rcs * s.len * .42 * 2 * au + 26000 * gy, tG = T * .105 * s.len * .42, tF = qd * (s.plan * .085) * s.len * .40; const AP = Math.min(.9, (tR + tG + tF) / Ip * gy ** .3), AR = Math.min(1.6, (s.rcs * s.rad * 2.6 * au + 16000 * gy + T * .02 * s.rad + tF * .25) / Ir);
+      const tR = s.rcs * s.len * .42 * 2 * au + 26000 * gy, tG = T * .105 * s.len * .42, tF = qd * (s.plan * .15) * s.len * .40; const AP = Math.min(.9, (tR + tG + tF) / Ip * gy ** .3), AR = Math.min(1.6, (s.rcs * s.rad * 2.6 * au + 16000 * gy + T * .02 * s.rad + tF * .25) / Ir);
       const fine = I.fine ? .22 : 1, wm = [.30 * fine * Math.min(1, gy + .15), .75 * fine, .24 * fine * Math.min(1, gy + .15)]; let wd = [0, 0, 0], man = false; const wc = [-I.p, I.r, -I.y];
       if (this.docked || this.landed) wd = [0, 0, 0]; else {
         if (this.sas === 'entry' && (I.p || I.y || I.r)) { this.aoaCmd = clamp((this.aoaCmd == null ? 62 * D2R : this.aoaCmd) - I.p * .16 * dt, 32 * D2R, 88 * D2R); this.bank = clamp((this.bank || 0) + (I.r + I.y) * .3 * dt, -1.2, 1.2); } man = this.sas !== 'entry' && Math.abs(I.p) + Math.abs(I.y) + Math.abs(I.r) > .02; let dir = man ? null : this.sasDir(), qt = null;
