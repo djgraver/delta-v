@@ -141,7 +141,7 @@
     o=vec4(e*.125+(a+c+g+i)*.03125+(b+d+f+h)*.0625+(j+k+l+m)*.125,1.); if(any(isnan(o))||any(isinf(o)))o=vec4(0,0,0,1); }`;
   const UP = /* glsl */`precision highp float; in vec2 vUv; out vec4 o; uniform sampler2D tCol,tPrev; uniform vec2 uPx; uniform float uW;
   void main(){ vec2 p=uPx; vec3 c=texture(tPrev,vUv).rgb*4.; c+=2.*(texture(tPrev,vUv+vec2(p.x,0)).rgb+texture(tPrev,vUv-vec2(p.x,0)).rgb+texture(tPrev,vUv+vec2(0,p.y)).rgb+texture(tPrev,vUv-vec2(0,p.y)).rgb); c+=texture(tPrev,vUv+p).rgb+texture(tPrev,vUv-p).rgb+texture(tPrev,vUv+vec2(p.x,-p.y)).rgb+texture(tPrev,vUv+vec2(-p.x,p.y)).rgb; c/=16.; o=vec4(mix(texture(tCol,vUv).rgb,c,uW),1.); }`;
-  const FINAL = /* glsl */`precision highp float; in vec2 vUv; out vec4 o; uniform sampler2D tCol,tBloom,tDepth; uniform float uExp,uTime,uBloom,uHeat,uFlare,uAspect,uFade,uShake,uGrain,uRed; uniform vec2 uSunS, uPx;
+  const FINAL = /* glsl */`precision highp float; in vec2 vUv; out vec4 o; uniform sampler2D tCol,tBloom,tDepth; uniform float uExp,uTime,uBloom,uFlare,uAspect,uFade,uGrain,uRed; uniform vec2 uSunS, uPx;
   // filmic response fitted to the ACES output transform, with a gentle hue-preserving blend
   vec3 aces(vec3 v){ const mat3 I=mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777); const mat3 O=mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602);
     v=I*v; v=(v*(v+.0245786)-.000090537)/(v*(.983729*v+.4329510)+.238081); return clamp(O*v,0.,1.); }
@@ -155,7 +155,7 @@
     float l4=min(min(a,b),min(c,d)), h4=max(max(a,b),max(c,d)), lo=min(yM,l4), hi=max(yM,h4); if(hi-lo>max(.035,hi*.10)&&yM<h4+.02&&yM>l4-.02){ vec2 g=vec2((c+d)-(a+b),(a+c)-(b+d)); float k=1./(min(abs(g.x),abs(g.y))+max((a+b+c+d)*.03125,.0078)); g=clamp(g*k,-8.,8.)*p; vec3 A=.5*(S(u-g/6.,ca)+S(u+g/6.,ca)), B=A*.5+.25*(S(u-g*.5,ca)+S(u+g*.5,ca)); float y=Y(B); m=(y<lo||y>hi)?A:B; }
     return m/max(1.-max(m.r,max(m.g,m.b))*uExp,1e-4); }
   float ghost(vec2 p, vec2 c, float r, float s){ return smoothstep(r, r*s, length((p-c)*vec2(uAspect,1.))); }
-  void main(){ vec2 uv=vUv; if(uHeat>0.){ uv+=vec2(sin(uv.y*90.+uTime*23.),cos(uv.x*80.+uTime*19.))*.0011*uHeat; }
+  void main(){ vec2 uv=vUv;
     vec2 q=uv-.5; float r2=dot(q,q); vec3 c; vec2 ca=q*r2*.0045; c=smoothed(uv,ca);
     vec3 bl=texture(tBloom,uv).rgb; c=mix(c,bl,uBloom);
     if(uFlare>.001){ vec2 s=uSunS; vec2 v=.5-s; vec3 f=vec3(0.); f+=vec3(.25,.5,1.)*ghost(uv,s+v*1.35,.055,.86)*.5; f+=vec3(1.,.55,.2)*ghost(uv,s+v*1.75,.025,.7); f+=vec3(.3,1.,.6)*ghost(uv,s+v*2.3,.095,.93)*.32; f+=vec3(.9,.3,.5)*ghost(uv,s+v*.62,.016,.6); f+=vec3(.4,.6,1.)*ghost(uv,s+v*2.9,.16,.96)*.22;
@@ -182,7 +182,7 @@
       this.sClouds = mk(CLOUDS, this.C); this.sAtmo = mk(ATMO, this.C);
       this.sDown = mk(DOWN, { tCol: { value: null }, uPx: { value: new THREE.Vector2() }, uFirst: { value: 0 } });
       this.sUp = mk(UP, { tCol: { value: null }, tPrev: { value: null }, uPx: { value: new THREE.Vector2() }, uW: { value: .6 } });
-      this.sFinal = mk(FINAL, { tCol: { value: null }, tBloom: { value: null }, tDepth: { value: null }, uExp: { value: 1 }, uTime: U.uTime, uBloom: { value: .06 }, uHeat: { value: 0 }, uFlare: { value: 0 }, uAspect: { value: 1 }, uFade: { value: 0 }, uShake: { value: 0 }, uGrain: { value: .012 }, uRed: { value: 0 }, uSunS: { value: new THREE.Vector2() }, uPx: { value: new THREE.Vector2() } });
+      this.sFinal = mk(FINAL, { tCol: { value: null }, tBloom: { value: null }, tDepth: { value: null }, uExp: { value: 1 }, uTime: U.uTime, uBloom: { value: .06 }, uFlare: { value: 0 }, uAspect: { value: 1 }, uFade: { value: 0 }, uGrain: { value: .012 }, uRed: { value: 0 }, uSunS: { value: new THREE.Vector2() }, uPx: { value: new THREE.Vector2() } });
       this.fxU = { tDepth: { value: null }, uRes: { value: new THREE.Vector2() }, uLogK: { value: this.logK } };
       this.frame = 0; this.post = this.sFinal.u;
     }

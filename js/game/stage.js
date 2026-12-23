@@ -16,7 +16,7 @@
       this.pool = new DV.TilePool(clamp((navigator.hardwareConcurrency || 4) - 1, 1, 5)); this.planets = { veyra: new DV.Planet(DV.BODIES.veyra, this.pool, P.scene), sable: new DV.Planet(DV.BODIES.sable, this.pool, P.scene) }; for (const k in this.planets) this.planets[k].K = q.K;
       const L = this.light = new THREE.DirectionalLight(0xffffff, 6); L.castShadow = true; L.shadow.mapSize.set(q.shadow, q.shadow); L.shadow.bias = -.0004; L.shadow.normalBias = .03; P.scene.add(L, L.target);
       DV.FX.init(P); const F = DV.FX, vol = P.C.tVol.value; this.pl = [0, 1, 2].map(() => new F.Plume(P.fx, vol)); this.puffs = new F.Puffs(P.fx, 900); this.plasma = new F.Plasma(P.fx, vol); this.jets = new F.Jets(P.fx, 96); this.cone = new F.Cone(P.fx);
-      this.models = {}; this.live = new Set(); this.ship = null; this.heat = 0; this.exp = 1.2; this.time = 0; this.shake = 0; this.kpow = 0;
+      this.models = {}; this.live = new Set(); this.ship = null; this.exp = 1.2; this.time = 0; this.rumble = 0; this.kpow = 0;
       this.cam = { mode: 'chase', az: 0, el: 9 * D2R, zoom: 1, f: null, fly: null, map: { az: .6, el: .5, dist: 2.2e7 }, fov: 42, q: Q.id(), pos: [0, 0, 0] };
     }
     setQuality(n) { const q = QUALITY[n]; if (!q || n === this.qn) return; this.qn = n; Object.assign(this.P.q, { msaa: q.msaa, clouds: q.clouds, cloudScale: q.cloudScale }); this.q = Object.assign({}, q); for (const k in this.planets) this.planets[k].K = q.K; this.P.W = 0; this.resize(); }
@@ -25,13 +25,15 @@
     tune(ms) { if (this.fixed) return; const T = this.tn = this.tn || { n: 0, s: 0, hold: 0 }; if (ms > 250) return; T.n++; T.s += ms; if (T.n < 45) return; const a = T.s / T.n; T.n = T.s = 0; if (T.hold-- > 0) return; let d = this.dyn; if (a > 25) d *= .86; else if (a > 20) d *= .94; else if (a < 13.5) d *= 1.07; d = clamp(d, .42, 1); if (Math.abs(d - this.dyn) > .02) { if (d > this.dyn) T.hold = 6; this.dyn = d; this.resize(); } }
     model(kind, id) { const k = kind + ':' + id; if (!this.models[k]) { this.models[k] = kind === 'ship' ? DV.buildShip(id) : kind === 'port' ? DV.buildPort(DV.PORTS[id]) : DV.buildStation(id); } return this.models[k]; }
     show(key, u, pos, q) { if (!this.live.has(key)) this.P.scene.add(u.root); this.keep.add(key); u.root.position.set(pos[0], pos[1], pos[2]); u.root.quaternion.set(q[0], q[1], q[2], q[3]); }
-    clearFx() { this.puffs.P.length = 0; this.cam.fly = null; this.cam.f = null; this.heat = 0; this.stillExp = true; }
+    clearFx() { this.puffs.P.length = 0; this.cam.fly = null; this.cam.f = null; this.stillExp = true; }
 
     // ---------- cameras ----------
     basis(f, up) { const z = V.neg(f); let x = V.cross(f, up); if (V.len(x) < 1e-5) x = V.cross(f, [1, .1, 0]); x = V.norm(x); return Q.basis(x, V.cross(z, x), z); }
     camera(sim, dt) {
       const C = this.cam, up = sim.up, n = sim.nose(), d = sim.dorsal(), len = sim.s.len; let pos, q, fov = C.fov;
-      const k = Math.max(0, V.dot(n, up)); let f = V.perp(V.sub(n, V.mul(d, k)), up); if (V.len(f) > .12) { f = V.norm(f); if (!C.f || V.dot(C.f, f) < -.98) C.f = f; else C.f = V.norm(V.perp(V.lerp(C.f, f, 1 - Math.exp(-dt * 2.2)), up)); } else if (!C.f) C.f = V.norm(V.perp([.3, .2, 1], up)); else C.f = V.norm(V.perp(C.f, up)); f = C.f;
+      // heading of the chase camera: follows the nose, or the orbit while time runs fast, and always turns there instead of jumping
+      const k = Math.max(0, V.dot(n, up)), fast = sim.warpX > 4 && !sim.landed && !sim.docked; let f = V.perp(fast ? sim.v : V.sub(n, V.mul(d, k)), up); const ok = V.len(f) > (fast ? 1 : .12); if (C.f) C.f = V.norm(V.perp(C.f, up));
+      if (ok) { f = V.norm(f); if (!C.f) C.f = f; else C.f = V.norm(V.perp(V.rot(C.f, up, Math.atan2(V.dot(V.cross(C.f, f), up), V.dot(C.f, f)) * (1 - Math.exp(-dt * 2.2))), up)); } else if (!C.f) C.f = V.norm(V.perp([.3, .2, 1], up)); f = C.f;
       const mode = C.mode; this.hideShip = false;
       if (mode === 'map') { const m = C.map, foc = this.mapFocus(sim), e = m.el, dir = [Math.cos(e) * Math.cos(m.az), Math.cos(e) * Math.sin(m.az), Math.sin(e)]; pos = V.mad(foc, dir, m.dist); q = this.basis(V.norm(V.add(V.neg(dir), [0, 0, -.075])), [0, 0, 1]); fov = 45; }
       else if (mode === 'free') { const F = C.free(sim, this.time); pos = F.pos; q = this.basis(V.norm(F.look), F.up || up); fov = F.fov || 42; }
@@ -52,18 +54,19 @@
         if (sim.f && sim.f.gh != null && sim.alt < 3000) { const g = sim.body.R + Math.max(sim.f.gh, sim.landed ? V.len(sim.r) - sim.body.R - sim.s.foot : -1e9) + 2.2, h = V.len(pos); if (h < g) pos = V.mul(pos, g / h); }
         let look = V.mad(V.sub(sim.r, pos), up, dist * .055); if (C.pan) look = V.mad(look, V.norm(V.cross(V.norm(look), up)), dist * C.pan); q = this.basis(V.norm(look), up);
       }
-      if (mode !== 'map') { const a = this.shake; if (a > .0005) { const t = this.time; const e = [Math.sin(t * 71) + Math.sin(t * 113.7), Math.sin(t * 83.1) + Math.sin(t * 127.3), Math.sin(t * 59.3)].map(x => x * a * .0026 * (fov / 42)); q = Q.mul(q, Q.norm([e[0], e[1], e[2] * .6, 1])); } }
       C.q = Q.norm(q); C.pos = pos; C.fovNow = fov; return C;
     }
     mapFocus(sim) { const m = this.cam.map; if (m.focus === 'ship') return sim.r; if (m.focus === 'sable' && sim.body.id === 'veyra') return DV.bodyPos(DV.BODIES.sable, sim.t); if (m.focus === 'veyra' && sim.body.id === 'sable') return V.neg(DV.bodyPos(sim.body, sim.t)); return [0, 0, 0]; }
 
     // ---------- one frame ----------
     // swing the chase camera to a better angle for the phase of flight, unless you have just moved it yourself
-    frameFor(k) { const A = { ascent: [.5, 3], orbit: [.35, 12], entry: [1.22, 2], land: [.5, 9], dock: [.42, 13] }[k]; if (A) this.cam.want = { az: A[0], el: A[1] * D2R, zoom: 1, t: 0 }; }
+    frameFor(k) { const A = { ascent: [.5, 3], orbit: [.35, 12], entry: [1.22, 2], land: [.5, 9], dock: [.42, 13] }[k]; if (A) { const C = this.cam; C.want = { az: C.az, el: C.el, da: Math.atan2(Math.sin(A[0] - C.az), Math.cos(A[0] - C.az)), de: A[1] * D2R - C.el, t: 0 }; } }
     draw(sim, dt) {
-      const cw = this.cam.want; if (cw) { cw.t += dt; const C = this.cam, k = 1 - Math.exp(-dt * 1.1); C.az += Math.atan2(Math.sin(cw.az - C.az), Math.cos(cw.az - C.az)) * k; C.el += (cw.el - C.el) * k; if (cw.t > 6) C.want = null; }
+      const cw = this.cam.want; if (cw) { cw.t += dt; const C = this.cam, k = smooth(0, 4, cw.t); C.az = cw.az + cw.da * k; C.el = cw.el + cw.de * k; if (k >= 1) C.want = null; }
       this.time += dt; const P = this.P, G = DV.gfxU, E = DV.envU, B = sim.body, t = sim.t, sun = DV.sunDir(t), S = sim.s, map = this.cam.mode === 'map'; G.uAmbN.value = map ? .05 : .004; G.uTime.value = this.time % 3600; v3(G.uSun, sun);
-      const thr = sim.f.T > 0 && sim.f.Tmax ? sim.thr * (sim.f.k || 1) : 0; const q0 = sim.f.q || 0; let sh = thr * (sim.mode === 'pulse' ? 1.0 : sim.mode === 'air' ? .5 : .12) * lerp(.35, 1, clamp((sim.f.rho || 0) / .5, 0, 1)) + clamp(q0 / 32e3, 0, 1.4) * .55 + (sim.f.plasma || 0) * .8; if (sim.docked || sim.landed && !thr) sh = 0; this.shake += (sh - this.shake) * Math.min(1, dt * 6);
+      const thr = sim.f.T > 0 && sim.f.Tmax ? sim.thr * (sim.f.k || 1) : 0; const q0 = sim.f.q || 0;
+      // how hard the hull is working: heard, never shown as camera movement
+      let ru = thr * (sim.mode === 'pulse' ? 1.0 : sim.mode === 'air' ? .5 : .12) * lerp(.35, 1, clamp((sim.f.rho || 0) / .5, 0, 1)) + clamp(q0 / 32e3, 0, 1.4) * .55 + (sim.f.plasma || 0) * .8; if (sim.docked || sim.landed && !thr) ru = 0; this.rumble += (ru - this.rumble) * Math.min(1, dt * 6);
       const C = this.camera(sim, dt), cam = C.pos, up = V.norm(cam);
       // both worlds, relative to the camera
       const off = B.id === 'sable' ? DV.bodyPos(B, t) : [0, 0, 0], camV = V.add(cam, off), camS = B.id === 'sable' ? cam : V.sub(cam, DV.bodyPos(DV.BODIES.sable, t)), aV = DV.rotAngle(DV.BODIES.veyra, t), c = Math.cos(aV), s = Math.sin(aV); G.uToFixed.value.set(c, s, 0, -s, c, 0, 0, 0, 1);
@@ -92,7 +95,7 @@
       const sp = P.project(V.mul(sun, 1e7)); let vis = sp.w > 0 && !map ? 1 : 0; if (vis) { for (const [cp, b] of [[camV, DV.BODIES.veyra], [camS, DV.BODIES.sable]]) { const a = V.dot(cp, sun), k = V.len(V.sub(cp, V.mul(sun, a))); if (a < 0) vis *= smooth(b.R - 4e3, b.R + 14e3, k); } const tc = DV.Atmo.Tsun(Math.max(0, hv / 1000), V.dot(upV, sun)); vis *= Math.max(tc[0], tc[1] * .8) * smooth(1.5, .9, Math.abs(sp.x / this.w * 2 - 1)) * smooth(1.6, .9, Math.abs(sp.y / this.h * 2 - 1)); } this.fl = (this.fl || 0) + (vis - (this.fl || 0)) * Math.min(1, dt * 9); P.post.uFlare.value = this.fl; P.post.uSunS.value.set(sp.x / this.w, 1 - sp.y / this.h);
       // exposure adapts like an eye
       const mc = V.dot(up, sun), hc = (V.len(cam) - B.R) / 1000, dayL = smooth(-.14, .22, mc); let ex; if (B.atm) ex = lerp(lerp(3.4, 1.9, smooth(60, 400, hc)), lerp(2.1, 1.12, smooth(6, 70, hc)), dayL); else ex = lerp(2.4, 1.25, lit > .1 ? 1 : dayL); if (sim.f.plasma > .1) ex *= .8; if (map) ex = 1.25; if (this.stillExp) { this.exp = ex; this.stillExp = false; } this.exp += (ex - this.exp) * Math.min(1, dt * 1.6); P.post.uExp.value = this.exp;
-      P.C.uStar.value = lerp(1, .0, B.atm ? dayL * (1 - smooth(18, 75, hc)) : 0) * lerp(1, .62, lit * smooth(60, 120, hc)); this.heat += ((clamp((sim.f.plasma || 0) * .8, 0, .7)) - this.heat) * Math.min(1, dt * 3); P.post.uHeat.value = map ? 0 : this.heat; P.post.uGrain.value = this.grain == null ? .018 : this.grain; P.post.uRed.value = map ? 0 : clamp((sim.gfelt - 6) / 4, 0, .8) + (sim.dead ? .35 : 0);
+      P.C.uStar.value = lerp(1, .0, B.atm ? dayL * (1 - smooth(18, 75, hc)) : 0) * lerp(1, .62, lit * smooth(60, 120, hc)); P.post.uGrain.value = this.grain == null ? .018 : this.grain; P.post.uRed.value = map ? 0 : clamp((sim.gfelt - 6) / 4, 0, .8) + (sim.dead ? .35 : 0);
       P.render();
     }
     stModel(st) { const k = 'stm:' + st.id; if (!this.models[k]) this.models[k] = DV.buildStation(st.model); return this.models[k]; }

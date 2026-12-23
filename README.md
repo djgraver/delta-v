@@ -62,3 +62,4 @@ three.js is MIT licensed (`vendor/three-LICENSE.txt`). The B612 and Saira fonts 
 - **v3**: isometric flight and space view.
 - **v4**: full 3D flight around round planets, guidance lights, instrument dash.
 - **v5**: complete makeover. New realistic renderer, an Earth-sized planet and a moon, real orbital mechanics, hand-flown docking and reentry, and a new set of contracts about flying. Careers from v4 do not carry over.
+- **v6**: steady cameras. No more engine shake or reentry ripple, slower camera moves between phases, and no camera flips during time warp.
